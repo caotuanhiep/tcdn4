@@ -15,6 +15,17 @@ const REGISTRATIONS_NOTIFIED_PATH = "settings/zalo-registrations.json";
 const LOCAL_CHECKINS_PATH = path.join(process.cwd(), "data", "zalo-checkins.json");
 
 async function loadCloudIdList(storagePath: string, localFallbackPath?: string): Promise<string[]> {
+  // 1. Ưu tiên download trực tiếp qua Supabase Storage SDK (tránh CDN cache cũ làm mất định danh vừa ghi)
+  try {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase.storage.from("alumni-media").download(storagePath);
+    if (!error && data) {
+      const parsed = JSON.parse(await data.text());
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+
+  // 2. Dự phòng qua Public URL
   try {
     const supabase = getSupabaseAdmin();
     const { data: pub } = supabase.storage.from("alumni-media").getPublicUrl(storagePath);
@@ -135,7 +146,7 @@ function appendWebhookLog(entry: any) {
   }
 }
 
-// Hàm gửi tin nhắn chính thức qua Zalo Bot Platform API (Bot Elephant)
+// Hàm gửi tin nhắn chính thức qua Zalo Bot Platform API (Bot Elephant) — tự động retry 1 lần nếu bị lỗi mạng/rate-limit
 export async function sendZaloBotMessage(
   botToken: string,
   chatId: string,
@@ -146,31 +157,54 @@ export async function sendZaloBotMessage(
     return { ok: false, error: "Thiếu botToken, chatId hoặc text" };
   }
 
-  try {
-    const url = `https://bot-api.zaloplatforms.com/bot${botToken}/sendMessage`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: String(chatId),
-        text: cleanText,
-      }),
-    });
+  const url = `https://bot-api.zaloplatforms.com/bot${botToken}/sendMessage`;
+  const maxAttempts = 2;
+  let lastError: { ok: false; status?: number; error: string; responseData?: any } = {
+    ok: false,
+    error: "Lỗi gọi Zalo Bot API",
+  };
 
-    const data = await res.json().catch(() => null);
-    if (!res.ok || (data && data.ok === false)) {
-      return {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: String(chatId),
+          text: cleanText,
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && (!data || data.ok !== false)) {
+        return { ok: true, status: res.status, responseData: data };
+      }
+
+      lastError = {
         ok: false,
         status: res.status,
         error: data?.description || `Zalo Bot API trả mã lỗi ${res.status}`,
         responseData: data,
       };
+
+      const isRetryable = res.status === 429 || res.status >= 500 || res.status === 408;
+      if (!isRetryable || attempt >= maxAttempts) {
+        return lastError;
+      }
+    } catch (err: any) {
+      lastError = {
+        ok: false,
+        error: err?.message || "Lỗi mạng khi gọi Zalo Bot API",
+      };
+      if (attempt >= maxAttempts) {
+        return lastError;
+      }
     }
 
-    return { ok: true, status: res.status, responseData: data };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || "Lỗi mạng khi gọi Zalo Bot API" };
+    await new Promise((r) => setTimeout(r, 1200));
   }
+
+  return lastError;
 }
 
 // Trích xuất Chat ID từ mọi biến thể payload của Zalo Bot Platform
@@ -580,11 +614,16 @@ export async function POST(request: Request) {
       payload = {};
     }
 
-    // Ghi log để chẩn đoán
-    appendWebhookLog({
-      event: "incoming_request",
-      payload,
-    });
+    // Xác định xem đây là sự kiện Webhook từ Zalo gửi về (không có payload.type nội bộ của website)
+    const isWebsiteInternalCall = Boolean(payload?.type);
+
+    // Chỉ ghi log incoming_request sớm cho webhook ngoài từ Zalo (gọi nội bộ từ website sẽ ghi 1 log duy nhất kèm kết quả gửi thực tế để tránh ghi đè song song)
+    if (!isWebsiteInternalCall) {
+      appendWebhookLog({
+        event: "incoming_request",
+        payload,
+      });
+    }
 
     const botConfig = await loadZaloBotConfig();
     const botToken = payload.botToken || process.env.ZALO_BOT_TOKEN || botConfig.botToken;
@@ -593,8 +632,6 @@ export async function POST(request: Request) {
     const incomingText = extractIncomingText(payload);
     const incomingChatId = extractChatId(payload);
 
-    // Xác định xem đây là sự kiện Webhook từ Zalo gửi về (không có payload.type nội bộ của website)
-    const isWebsiteInternalCall = Boolean(payload?.type);
     const msgObj = payload?.result?.message || payload?.message || payload?.data?.message || null;
     const isFromBot = Boolean(msgObj?.from?.is_bot || payload?.from?.is_bot || payload?.sender?.is_bot);
 
@@ -780,6 +817,7 @@ export async function POST(request: Request) {
 
     let botMessage = "";
     let summaryTitle = "";
+    let pendingDedupMark: { path: string; keys: string[]; localPath?: string } | null = null;
 
     // Kiểm tra công tắc Bật/Tắt tự động trong Admin (trừ khi Admin đang bấm Gửi thử isTest: true)
     if (!payload.isTest) {
@@ -825,7 +863,8 @@ export async function POST(request: Request) {
           });
         }
 
-        await markCloudIdList(REGISTRATIONS_NOTIFIED_PATH, regKeys);
+        // Chỉ ghi nhận chống trùng SAU KHI gửi tin tới Zalo thành công thực sự
+        pendingDedupMark = { path: REGISTRATIONS_NOTIFIED_PATH, keys: regKeys };
       }
 
       let totalCount = 1;
@@ -892,8 +931,8 @@ export async function POST(request: Request) {
           });
         }
 
-        // Đánh dấu đã gửi
-        await markCheckedIn(keysToCheck);
+        // Chỉ đánh dấu đã gửi SAU KHI Zalo Bot xác nhận gửi thành công
+        pendingDedupMark = { path: CHECKINS_PATH, keys: keysToCheck, localPath: LOCAL_CHECKINS_PATH };
       }
 
       summaryTitle = `Điểm danh mới: ${fullName} (${className || "K33"})`;
@@ -1136,6 +1175,30 @@ export async function POST(request: Request) {
     }
 
     const overallSuccess = sentSuccessCount > 0 || externalWebhookSent;
+
+    // CHỈ đánh dấu chống trùng khi tin nhắn thực sự đã gửi đi thành công (tránh lỗi tạm thời làm mất tin vĩnh viễn)
+    if (overallSuccess && pendingDedupMark && pendingDedupMark.keys.length > 0) {
+      await markCloudIdList(
+        pendingDedupMark.path,
+        pendingDedupMark.keys,
+        pendingDedupMark.localPath
+      );
+    }
+
+    // Ghi nhật ký kết quả gửi tin thực tế (kèm lỗi từ Zalo nếu có) để Admin kiểm tra minh bạch
+    appendWebhookLog({
+      event: overallSuccess ? "notification_sent" : "notification_failed",
+      type,
+      title: summaryTitle,
+      fullName: payload.fullName || payload.name || null,
+      phone: payload.phone || null,
+      userId: payload.userId || null,
+      targetChatIdsCount: targetChatIds.length,
+      sentSuccessCount,
+      sendResults,
+      externalWebhookSent,
+      externalWebhookError,
+    });
 
     return NextResponse.json({
       success: overallSuccess,

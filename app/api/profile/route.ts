@@ -124,8 +124,12 @@ export async function POST(req: NextRequest) {
     // QUAN TRỌNG: Bảng profiles trên Supabase có thể đang đặt DEFAULT 'attending' cho cột attendance_status.
     // Khi thành viên lần đầu lưu Bước 1 (chưa có dòng hoặc chưa từng lưu SĐT) và chưa chọn tham gia ở Bước 2,
     // gán rõ NULL để không bị tự đánh dấu đã đăng ký 15 năm trước khi sang Bước 2!
+    const isUntouchedDefaultAttending =
+      existingRow?.attendance_status === "attending" &&
+      !existingRow?.phone?.trim() &&
+      !existingRow?.delivery_address?.trim();
     const isFirstCheckin = !existingRow || !existingRow.phone?.trim();
-    if (isFirstCheckin && body.attendance_status === undefined) {
+    if ((isFirstCheckin || isUntouchedDefaultAttending) && body.attendance_status === undefined) {
       cleanUpdates.attendance_status = null;
     }
 

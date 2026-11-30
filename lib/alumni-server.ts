@@ -126,6 +126,27 @@ export function formatShortDate(isoOrStr?: string | null): string {
 }
 
 /**
+ * Nhận diện dòng hồ sơ trắng mới tạo bởi trigger Đăng nhập Google (chưa từng điền thông tin hay bấm Lưu)
+ * nhưng bị cột DB mặc định `DEFAULT 'attending'` tự gắn trạng thái tham dự 15 năm.
+ */
+export function isUntouchedGoogleLoginProfile(p?: Partial<Profile> | null): boolean {
+  if (!p) return false;
+  if (p.attendance_status !== "attending") return false;
+  const hasPhone = cleanPhoneDigits(p.phone).length > 0;
+  const hasAnyFilledField =
+    hasPhone ||
+    Boolean((p.delivery_address || "").trim()) ||
+    Boolean((p.job_title || "").trim()) ||
+    Boolean((p.company || "").trim()) ||
+    Boolean((p.specific_location || "").trim()) ||
+    Boolean((p.bio || "").trim());
+  if (hasAnyFilledField) return false;
+  const created = (p as any).created_at;
+  const updated = (p as any).updated_at;
+  return Boolean(created && updated && String(created) === String(updated));
+}
+
+/**
  * Đọc toàn bộ hồ sơ cựu sinh viên trực tiếp từ bảng public.profiles trên Supabase.
  * Nguồn chân lý duy nhất (không trộn file local/localStorage).
  */
@@ -141,7 +162,9 @@ export async function loadProfilesFromDb(client?: SupabaseClient): Promise<Profi
     console.error("[loadProfilesFromDb] Supabase error:", error.message);
     return [];
   }
-  return (data || []) as Profile[];
+  return ((data || []) as Profile[]).map((p) =>
+    isUntouchedGoogleLoginProfile(p) ? { ...p, attendance_status: null } : p
+  );
 }
 
 /**
@@ -243,6 +266,12 @@ export async function loadMergedRegistrations(
 
     // Nếu người dùng đã chủ động chọn KHÔNG tham gia (và không đặt áo) -> loại bỏ khỏi danh sách
     if (p.attendance_status === "not_attending") {
+      continue;
+    }
+
+    // Chặn hồ sơ "ảo" do mới đăng nhập Google (trigger DB tạo dòng mới với DEFAULT attendance_status = 'attending',
+    // nhưng thành viên chưa hề nhập SĐT, chưa điền địa chỉ/nghề nghiệp và chưa bấm nút Lưu hay Đăng ký).
+    if (!matchedManifest && isUntouchedGoogleLoginProfile(p)) {
       continue;
     }
 
@@ -371,6 +400,12 @@ export async function syncProfileToRegistrations(
 
   if (profile.attendance_status === "not_attending") {
     if (existingIdx >= 0) {
+      manifest.splice(existingIdx, 1);
+      changed = true;
+    }
+  } else if (profile.attendance_status === null || profile.attendance_status === "") {
+    // Khi Admin/thành viên đưa về trạng thái "Chưa chốt tham dự" -> gỡ phiếu pending khỏi manifest (giữ nếu đã xác nhận CK)
+    if (existingIdx >= 0 && manifest[existingIdx].status !== "confirmed") {
       manifest.splice(existingIdx, 1);
       changed = true;
     }

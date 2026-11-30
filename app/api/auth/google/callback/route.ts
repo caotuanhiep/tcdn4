@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { isUntouchedGoogleLoginProfile } from "@/lib/alumni-server";
 
 function resolveRequestOrigin(req: NextRequest): string {
   const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
@@ -99,7 +101,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const { error: signInError } = await supabase.auth.signInWithIdToken({
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithIdToken({
       provider: "google",
       token: idToken,
       nonce: rawNonce,
@@ -108,6 +110,25 @@ export async function GET(req: NextRequest) {
     if (signInError) {
       console.error("[/api/auth/google/callback] Supabase signInWithIdToken failed:", signInError.message);
       return redirectWithError(origin, "supabase_signin_failed");
+    }
+
+    // Gỡ trạng thái 'attending' do DEFAULT cũ của DB trên dòng vừa tạo khi đăng nhập Google lần đầu
+    const signedInUserId = signInData?.user?.id;
+    if (signedInUserId) {
+      try {
+        const admin = getSupabaseAdmin();
+        const { data: prof } = await admin
+          .from("profiles")
+          .select("*")
+          .eq("id", signedInUserId)
+          .maybeSingle();
+        if (prof && isUntouchedGoogleLoginProfile(prof)) {
+          await admin
+            .from("profiles")
+            .update({ attendance_status: null })
+            .eq("id", signedInUserId);
+        }
+      } catch {}
     }
 
     // 3. Chuyển hướng về website kèm toàn bộ cookie phiên đăng nhập Supabase

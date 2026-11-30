@@ -128,8 +128,15 @@ export default function ProfileModal({
     profile?.attendance_status === "attending_free" ||
     myRegistration?.registrationType === "attending_free";
 
+  const isUntouchedDefaultAttending =
+    profile?.attendance_status === "attending" &&
+    !myRegistration &&
+    !(profile?.phone || "").trim() &&
+    !(profile?.delivery_address || "").trim();
+
   const [attendanceStatus, setAttendanceStatus] = useState<"attending" | "not_attending" | "unregistered">(
-    profile?.attendance_status === "attending" || profile?.attendance_status === "attending_free"
+    !isUntouchedDefaultAttending &&
+      (profile?.attendance_status === "attending" || profile?.attendance_status === "attending_free")
       ? "attending"
       : profile?.attendance_status === "shirt_only" || profile?.attendance_status === "not_attending"
       ? "not_attending"
@@ -266,12 +273,12 @@ export default function ProfileModal({
   };
 
   // Gửi thông báo điểm danh Zalo Bot chỉ 1 lần duy nhất cho thành viên mới (chưa từng lưu SĐT trong DB)
-  const triggerCheckinNotificationIfNeeded = () => {
-    const hasAlreadySavedInDb = Boolean(profile?.phone && profile.phone.trim().length > 0);
-    if (hasAlreadySavedInDb) return;
+  // Dùng await rõ ràng (không dùng void fire-and-forget) để tránh bị rớt hoặc đụng rate-limit với tin Bước 2
+  const triggerCheckinNotificationIfNeeded = async (wasAlreadyCheckedIn: boolean): Promise<boolean> => {
+    if (wasAlreadyCheckedIn || !fullName.trim()) return false;
 
     try {
-      void fetch("/api/zalo-bot", {
+      const res = await fetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -287,7 +294,11 @@ export default function ProfileModal({
             (location === "hcm" ? "TP.HCM" : location === "hn" ? "Hà Nội" : "Tỉnh khác"),
         }),
       });
-    } catch {}
+      const data = await res.json().catch(() => null);
+      return Boolean(res.ok && data?.success && !data?.skipped);
+    } catch {
+      return false;
+    }
   };
 
   const buildProfilePayload = () => ({
@@ -313,10 +324,11 @@ export default function ProfileModal({
       return;
     }
 
+    const wasAlreadyCheckedIn = Boolean(profile?.phone && profile.phone.trim().length > 0);
     setSaving(true);
     try {
       await updateProfile(buildProfilePayload());
-      triggerCheckinNotificationIfNeeded();
+      await triggerCheckinNotificationIfNeeded(wasAlreadyCheckedIn);
       toast.success("Đã lưu thông tin cá nhân vào hệ thống!");
       onClose();
     } catch (err: any) {
@@ -337,10 +349,11 @@ export default function ProfileModal({
       return;
     }
 
+    const wasAlreadyCheckedIn = Boolean(profile?.phone && profile.phone.trim().length > 0);
     setSaving(true);
     try {
       await updateProfile(buildProfilePayload());
-      triggerCheckinNotificationIfNeeded();
+      await triggerCheckinNotificationIfNeeded(wasAlreadyCheckedIn);
       toast.success("Đã lưu hồ sơ! Mời bạn cập nhật đăng ký gặp mặt 15 năm.");
       setActiveTab("attendance");
     } catch (err: any) {
@@ -358,6 +371,7 @@ export default function ProfileModal({
       return;
     }
 
+    const wasAlreadyCheckedIn = Boolean(profile?.phone && profile.phone.trim().length > 0);
     const resolvedGuestsCount = bringGuests ? Math.max(1, Math.min(10, Math.floor(Number(guestsCount) || 1))) : 0;
 
     setSaving(true);
@@ -372,6 +386,12 @@ export default function ProfileModal({
         delivery_address: deliveryAddress.trim(),
         guests_count: resolvedGuestsCount,
       });
+
+      // Nếu thành viên nhảy thẳng sang Tab 2 (chưa bấm nút Lưu ở Tab 1) -> vẫn bắn tin Điểm danh trước
+      const sentCheckinJustNow = await triggerCheckinNotificationIfNeeded(wasAlreadyCheckedIn);
+      if (sentCheckinJustNow) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
 
       // Luôn gọi /api/zalo-bot — server tự chống trùng theo settings/zalo-registrations.json
       // (bảo đảm lần đầu chốt Bước 2 LUÔN bắn tin, còn lần sau đổi size áo sẽ không spam)
@@ -423,6 +443,7 @@ export default function ProfileModal({
       return;
     }
 
+    const wasAlreadyCheckedIn = Boolean(profile?.phone && profile.phone.trim().length > 0);
     setSaving(true);
     try {
       await updateProfile({
@@ -432,6 +453,11 @@ export default function ProfileModal({
         delivery_address: deliveryAddress.trim(),
         guests_count: 0,
       });
+
+      const sentCheckinJustNow = await triggerCheckinNotificationIfNeeded(wasAlreadyCheckedIn);
+      if (sentCheckinJustNow) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
 
       if (guestbookMessage.trim()) {
         const trimmedWish = guestbookMessage.trim();
@@ -485,6 +511,7 @@ export default function ProfileModal({
 
   // 4. Chọn không tham gia trực tiếp & không nhận áo -> Lưu vào DB gốc, gỡ khỏi danh sách & lưu lời chúc Cloud
   const handleDeclineAndSendWish = async () => {
+    const wasAlreadyCheckedIn = Boolean(profile?.phone && profile.phone.trim().length > 0);
     setSaving(true);
     try {
       await updateProfile({
@@ -495,7 +522,13 @@ export default function ProfileModal({
         guests_count: 0,
       });
 
+      // Nếu bạn mới điểm danh lần đầu rồi chọn không tham gia -> vẫn thông báo điểm danh trên Zalo
+      const sentCheckinJustNow = await triggerCheckinNotificationIfNeeded(wasAlreadyCheckedIn);
+
       if (guestbookMessage.trim()) {
+        if (sentCheckinJustNow) {
+          await new Promise((r) => setTimeout(r, 800));
+        }
         const trimmedWish = guestbookMessage.trim();
         try {
           await authFetch("/api/guestbook", {

@@ -79,6 +79,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isSuperAdmin = (u.email || "").toLowerCase() === SUPER_ADMIN_EMAIL;
 
     if (dbProfile) {
+      // Nếu là dòng trắng mới tạo từ trigger Đăng nhập Google bị DB gắn nhầm DEFAULT 'attending' -> trả về null ngay
+      const isUntouchedDefaultAttending =
+        dbProfile.attendance_status === "attending" &&
+        !(dbProfile.phone || "").trim() &&
+        !(dbProfile.delivery_address || "").trim() &&
+        !(dbProfile.job_title || "").trim() &&
+        !(dbProfile.company || "").trim() &&
+        !(dbProfile.specific_location || "").trim() &&
+        !(dbProfile.bio || "").trim() &&
+        Boolean(
+          dbProfile.created_at &&
+            dbProfile.updated_at &&
+            String(dbProfile.created_at) === String(dbProfile.updated_at)
+        );
+
+      if (isUntouchedDefaultAttending) {
+        dbProfile = { ...dbProfile, attendance_status: null };
+        void supabase
+          .from("profiles")
+          .update({ attendance_status: null })
+          .eq("id", u.id)
+          .then(() => {}, () => {});
+      }
+
       const normalized: Profile = {
         ...dbProfile,
         role: isSuperAdmin ? "admin" : dbProfile.role || "member",
