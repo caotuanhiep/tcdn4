@@ -467,11 +467,15 @@ Quy tắc trả lời:
     // Hỏi về size áo Polo
     else if (/size|áo polo|chọn áo|bảng áo|đặt áo/.test(qLower)) {
       replyText =
-        `👕 [BẢNG SIZE ÁO POLO KỶ NIỆM 15 NĂM TCDN4]\n` +
-        `• Nam: S (<55kg) • M (55-64kg) • L (65-73kg) • XL (74-82kg) • 2XL (82-90kg) • 3XL (>90kg)\n` +
-        `• Nữ: S (<48kg) • M (48-54kg) • L (55-62kg) • XL (>62kg)\n` +
+        `👕 [BẢNG SIZE ÁO POLO KỶ NIỆM 15 NĂM TCDN4 - FORM UNISEX COOLMATE]\n` +
+        `• S: 155–160cm • 48–55kg (Dài 65 • 1/2 Ngực 47)\n` +
+        `• M: 160–165cm • 55–62kg (Dài 67 • 1/2 Ngực 49)\n` +
+        `• L: 165–172cm • 62–69kg (Dài 69 • 1/2 Ngực 51)\n` +
+        `• XL: 172–177cm • 69–76kg (Dài 71 • 1/2 Ngực 53)\n` +
+        `• 2XL: 177–183cm • 76–85kg (Dài 73 • 1/2 Ngực 55)\n` +
+        `• 3XL: 183–189cm • 85–90kg (Dài 75 • 1/2 Ngực 57)\n` +
         `📊 Thống kê áo đã chọn: ${dbSummary.shirtSizeSummary}\n` +
-        `👉 Vào chốt size áo ngay tại: https://tcdn4.top/#event`;
+        `👉 Vào chốt hoặc đổi size áo ngay tại: https://tcdn4.top/#event`;
     }
     // Hỏi về tình trạng hôn nhân / hội độc thân
     else if (/độc thân|\bfa\b|còn ế|chưa kết hôn|chưa lập gia đình|hội độc thân|tình trạng hôn nhân/.test(qLower)) {

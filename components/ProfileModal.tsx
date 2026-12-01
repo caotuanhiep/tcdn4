@@ -58,10 +58,23 @@ const OVERSEAS_PRESETS = [
   "Châu Âu",
 ];
 
-const SHIRT_SIZES = [
-  "S (Nam)", "M (Nam)", "L (Nam)", "XL (Nam)", "2XL (Nam)", "3XL (Nam)",
-  "S (Nữ)", "M (Nữ)", "L (Nữ)", "XL (Nữ)",
-];
+const COOLMATE_PRODUCT_URL =
+  "https://www.coolmate.me/product/ao-polo-nam-pique-cotton-usa-tham-hut-toi-da";
+
+const SHIRT_SIZE_OPTIONS = [
+  { size: "S", height: "155 - 160 cm", weight: "48 - 55 kg", shortWeight: "48-55kg", length: "65", chest: "47", sleeve: "34.5" },
+  { size: "M", height: "160 - 165 cm", weight: "55 - 62 kg", shortWeight: "55-62kg", length: "67", chest: "49", sleeve: "36" },
+  { size: "L", height: "165 - 172 cm", weight: "62 - 69 kg", shortWeight: "62-69kg", length: "69", chest: "51", sleeve: "37" },
+  { size: "XL", height: "172 - 177 cm", weight: "69 - 76 kg", shortWeight: "69-76kg", length: "71", chest: "53", sleeve: "39" },
+  { size: "2XL", height: "177 - 183 cm", weight: "76 - 85 kg", shortWeight: "76-85kg", length: "73", chest: "55", sleeve: "40.5" },
+  { size: "3XL", height: "183 - 189 cm", weight: "85 - 90 kg", shortWeight: "85-90kg", length: "75", chest: "57", sleeve: "42" },
+] as const;
+
+function normalizeUnisexShirtSize(raw?: string | null): string {
+  const trimmed = (raw || "").trim().toUpperCase();
+  const match = trimmed.match(/^(3XL|2XL|XL|L|M|S)\b/);
+  return match ? match[1] : "L";
+}
 
 function removeVietnameseTones(str: string) {
   return str
@@ -153,7 +166,10 @@ export default function ProfileModal({
       ? false
       : true
   );
-  const [shirtSize, setShirtSize] = useState(profile?.shirt_size || myRegistration?.shirtSize || "L (Nam)");
+  const legacySavedShirtSize = (profile?.shirt_size || myRegistration?.shirtSize || "").trim();
+  const [shirtSize, setShirtSize] = useState(
+    normalizeUnisexShirtSize(profile?.shirt_size || myRegistration?.shirtSize || "L")
+  );
   const [deliveryAddress, setDeliveryAddress] = useState(
     profile?.delivery_address || myRegistration?.address || ""
   );
@@ -1154,7 +1170,7 @@ export default function ProfileModal({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-900 uppercase">
                     <Shirt size={14} className="text-ueh-gold" />
-                    <span>Chọn size Áo Polo Kỷ Niệm 15 Năm</span>
+                    <span>Chọn size Áo Polo Unisex Coolmate</span>
                   </div>
                   <button
                     type="button"
@@ -1165,22 +1181,35 @@ export default function ProfileModal({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                  {SHIRT_SIZES.map((s) => (
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {SHIRT_SIZE_OPTIONS.map((opt) => (
                     <button
-                      key={s}
+                      key={opt.size}
                       type="button"
-                      onClick={() => setShirtSize(s)}
-                      className={`rounded-lg py-1.5 px-1 text-xs font-bold text-center border transition-all ${
-                        shirtSize === s
+                      onClick={() => setShirtSize(opt.size)}
+                      className={`rounded-lg py-1.5 px-1 text-center border transition-all ${
+                        shirtSize === opt.size
                           ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
                           : "bg-white text-slate-700 border-slate-200 hover:bg-emerald-50"
                       }`}
                     >
-                      {s}
+                      <div className="text-xs font-extrabold leading-tight">{opt.size}</div>
+                      <div
+                        className={`text-[9.5px] font-medium mt-0.5 leading-tight ${
+                          shirtSize === opt.size ? "text-emerald-100" : "text-slate-400"
+                        }`}
+                      >
+                        {opt.shortWeight}
+                      </div>
                     </button>
                   ))}
                 </div>
+                {legacySavedShirtSize.includes("Nữ") && (
+                  <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 leading-snug">
+                    Áo kỷ niệm dùng <strong>form Unisex Coolmate</strong> (1 form chung). Size cũ bạn chọn là{" "}
+                    <strong>{legacySavedShirtSize}</strong> — vui lòng đối chiếu lại cân nặng/chiều cao nếu cần đổi nhé!
+                  </p>
+                )}
 
                 <div className="pt-1">
                   <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
@@ -1376,7 +1405,7 @@ export default function ProfileModal({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-950 uppercase">
                         <Shirt size={14} className="text-ueh-orange" />
-                        <span>Chọn size Áo Polo Kỷ Niệm 15 Năm</span>
+                        <span>Chọn size Áo Polo Unisex Coolmate</span>
                       </div>
                       <button
                         type="button"
@@ -1387,22 +1416,35 @@ export default function ProfileModal({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                      {SHIRT_SIZES.map((s) => (
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                      {SHIRT_SIZE_OPTIONS.map((opt) => (
                         <button
-                          key={s}
+                          key={opt.size}
                           type="button"
-                          onClick={() => setShirtSize(s)}
-                          className={`rounded-lg py-1.5 px-1 text-xs font-bold text-center border transition-all ${
-                            shirtSize === s
+                          onClick={() => setShirtSize(opt.size)}
+                          className={`rounded-lg py-1.5 px-1 text-center border transition-all ${
+                            shirtSize === opt.size
                               ? "bg-ueh-orange text-white border-ueh-orange shadow-xs"
                               : "bg-white text-slate-700 border-slate-200 hover:bg-orange-50"
                           }`}
                         >
-                          {s}
+                          <div className="text-xs font-extrabold leading-tight">{opt.size}</div>
+                          <div
+                            className={`text-[9.5px] font-medium mt-0.5 leading-tight ${
+                              shirtSize === opt.size ? "text-orange-100" : "text-slate-400"
+                            }`}
+                          >
+                            {opt.shortWeight}
+                          </div>
                         </button>
                       ))}
                     </div>
+                    {legacySavedShirtSize.includes("Nữ") && (
+                      <p className="text-[10.5px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 leading-snug">
+                        Áo kỷ niệm dùng <strong>form Unisex Coolmate</strong> (1 form chung). Size cũ bạn chọn là{" "}
+                        <strong>{legacySavedShirtSize}</strong> — vui lòng đối chiếu lại cân nặng/chiều cao nếu cần đổi nhé!
+                      </p>
+                    )}
 
                     <div>
                       <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
@@ -1534,7 +1576,7 @@ export default function ProfileModal({
             onClick={() => setShowShirtSizePopup(false)}
           >
             <div
-              className="relative w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl animate-in zoom-in-95 duration-150"
+              className="relative w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -1545,32 +1587,56 @@ export default function ProfileModal({
               </button>
               <div className="text-center mb-3">
                 <div className="text-base font-bold text-ueh flex items-center justify-center gap-1.5">
-                  <Shirt size={18} className="text-ueh-orange" /> Bảng Thông Số Size Áo Polo K33
+                  <Shirt size={18} className="text-ueh-orange" /> Bảng Size Áo Polo Unisex K33
                 </div>
-                <div className="text-xs text-slate-500">Chất liệu Cotton Cá Sấu Cao Cấp 4 Chiều Co Giãn</div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  Form Unisex Coolmate Pique Cotton USA (dùng chung Nam &amp; Nữ)
+                </div>
               </div>
-              <div className="overflow-hidden rounded-xl border border-slate-200 text-xs">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 text-xs">
                 <table className="w-full text-left">
                   <thead className="bg-slate-100 font-bold text-slate-700">
                     <tr>
-                      <th className="py-2 px-3">Size</th>
-                      <th className="py-2 px-3">Chiều cao</th>
-                      <th className="py-2 px-3">Cân nặng</th>
+                      <th className="py-2 px-2.5">Size</th>
+                      <th className="py-2 px-2.5">Chiều cao</th>
+                      <th className="py-2 px-2.5">Cân nặng</th>
+                      <th className="py-2 px-2.5 text-center">Dài áo</th>
+                      <th className="py-2 px-2.5 text-center">1/2 Ngực</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-600">
-                    <tr><td className="py-2 px-3 font-bold text-ueh">S</td><td className="py-2 px-3">1m50 - 1m60</td><td className="py-2 px-3">45 - 53 kg</td></tr>
-                    <tr className="bg-slate-50/50"><td className="py-2 px-3 font-bold text-ueh">M</td><td className="py-2 px-3">1m60 - 1m68</td><td className="py-2 px-3">54 - 62 kg</td></tr>
-                    <tr><td className="py-2 px-3 font-bold text-ueh">L</td><td className="py-2 px-3">1m68 - 1m75</td><td className="py-2 px-3">63 - 70 kg</td></tr>
-                    <tr className="bg-slate-50/50"><td className="py-2 px-3 font-bold text-ueh">XL</td><td className="py-2 px-3">1m75 - 1m82</td><td className="py-2 px-3">71 - 80 kg</td></tr>
-                    <tr><td className="py-2 px-3 font-bold text-ueh">2XL / 3XL</td><td className="py-2 px-3">Trên 1m80</td><td className="py-2 px-3">Trên 80 kg</td></tr>
+                    {SHIRT_SIZE_OPTIONS.map((opt, idx) => (
+                      <tr key={opt.size} className={idx % 2 === 1 ? "bg-slate-50/60" : ""}>
+                        <td className="py-2 px-2.5 font-extrabold text-ueh">{opt.size}</td>
+                        <td className="py-2 px-2.5 whitespace-nowrap">{opt.height}</td>
+                        <td className="py-2 px-2.5 whitespace-nowrap font-semibold text-slate-800">{opt.weight}</td>
+                        <td className="py-2 px-2.5 text-center">{opt.length} cm</td>
+                        <td className="py-2 px-2.5 text-center">{opt.chest} cm</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="mt-2.5 rounded-xl bg-blue-50/70 border border-blue-100 px-3 py-2 text-[11px] text-slate-600 leading-snug space-y-1">
+                <div>
+                  • <strong>Mẹo chọn nhanh:</strong> Áo form Unisex suông nhẹ. Nếu cân nặng nằm ở ranh giới giữa 2 size hoặc thích mặc rộng thoải mái, ưu tiên nhích lên 1 size.
+                </div>
+                <div>
+                  • Tham khảo mẫu gốc:{" "}
+                  <a
+                    href={COOLMATE_PRODUCT_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold text-ueh hover:underline"
+                  >
+                    Coolmate Polo Pique Cotton USA ↗
+                  </a>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowShirtSizePopup(false)}
-                className="mt-4 w-full rounded-xl bg-ueh py-2 text-xs font-bold text-white hover:bg-ueh-light"
+                className="mt-3.5 w-full rounded-xl bg-ueh py-2.5 text-xs font-bold text-white hover:bg-ueh-light"
               >
                 Đã hiểu, quay lại chọn size
               </button>

@@ -25,6 +25,7 @@ import { getAvatarInitials } from "@/lib/avatar";
 import MemberQrModal, { type QrTargetMember } from "@/app/admin/MemberQrModal";
 
 const SHIRT_SIZES = [
+  "S", "M", "L", "XL", "2XL", "3XL",
   "S (Nam)", "M (Nam)", "L (Nam)", "XL (Nam)", "2XL (Nam)", "3XL (Nam)",
   "S (Nữ)", "M (Nữ)", "L (Nữ)", "XL (Nữ)",
 ];
