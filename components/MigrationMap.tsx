@@ -227,7 +227,10 @@ export default function MigrationMap({
         kind: "center",
         isCenter: true,
       },
-      {
+    ];
+
+    if (hnNames.length > 0) {
+      builtNodes.push({
         id: "hn",
         filterKey: "hn",
         name: "Hà Nội",
@@ -237,8 +240,8 @@ export default function MigrationMap({
         x: 335,
         y: 92,
         kind: "hn",
-      },
-    ];
+      });
+    }
 
     // Hiển thị tối đa 6 tỉnh thành riêng biệt trên đồ họa SVG (nếu nhiều hơn sẽ gom phần dư vào nút thứ 6)
     const mapProvinces: ProvinceBucket[] =

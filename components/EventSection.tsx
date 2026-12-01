@@ -236,7 +236,7 @@ export default function EventSection() {
             <div className="h-28 w-24 shrink-0 rounded-2xl overflow-hidden bg-gradient-to-b from-slate-100 to-blue-50/60 border border-orange-100 p-1 flex items-center justify-center shadow-xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/images/shirt-flat.jpg"
+                src="/images/shirt-flat-v2.jpg"
                 alt="Áo Polo Kỷ Niệm 15 Năm TCDN4"
                 className="h-full w-full object-cover rounded-xl"
               />

@@ -12,8 +12,8 @@ const BANNER_SLIDES = [
 ];
 
 const SHIRT_SLIDES = [
-  { id: 1, src: "/images/shirt-flat.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Áo phẳng)" },
-  { id: 2, src: "/images/shirt-model.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Mẫu mặc)" },
+  { id: 1, src: "/images/shirt-model-v2.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Mẫu mặc)", posClass: "object-top" },
+  { id: 2, src: "/images/shirt-flat-v2.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Áo phẳng)", posClass: "object-center" },
 ];
 
 export default function Hero() {
@@ -254,7 +254,7 @@ export default function Hero() {
                     <img
                       src={slide.src}
                       alt={slide.alt}
-                      className="h-full w-full object-cover object-center transition-transform duration-500 hover:scale-105"
+                      className={`h-full w-full object-cover ${slide.posClass} transition-transform duration-500 hover:scale-105`}
                     />
                   </div>
                 ))}
