@@ -64,12 +64,107 @@ function normalizeUpper(str: string) {
 }
 
 /**
- * Chấm điểm mức độ khớp giữa nội dung chuyển khoản ngân hàng và một thành viên.
+ * Làm sạch nội dung chuyển khoản trước khi đối soát:
+ * 1. Bỏ phần thông tin NGƯỜI NHẬN mà ngân hàng tự gắn vào đuôi (VD: "toi 94766562206 CAO TUAN HIEP tai TPBANK")
+ *    để không bao giờ khớp nhầm sang chủ tài khoản lớp (Cao Tuấn Hiệp).
+ * 2. Bỏ tiền tố mã giao dịch ngân hàng (MBVCB.xxx.xxx, BankAPINotify, FTxxx) và số tài khoản ngân hàng
+ *    để tránh khớp nhầm 4-6 số cuối SĐT vào mã giao dịch / STK.
+ */
+function sanitizeTransferContentForMatching(
+  rawText: string,
+  recipientAccountNumber?: string,
+  recipientAccountName?: string
+): {
+  matchingText: string;
+  spacedContent: string;
+  cleanContent: string;
+  contentWords: Set<string>;
+  standaloneDigitTokens: string[];
+} {
+  let text = normalizeUpper(rawText || "");
+
+  // Bỏ nhãn hệ thống ngân hàng
+  text = text.replace(/\bBANKAPINOTIFY\b/g, " ");
+
+  // Cắt bỏ toàn bộ phần thông tin tài khoản NGƯỜI NHẬN ở đuôi (VD: "TOI 94766562206 CAO TUAN HIEP TAI TPBANK")
+  text = text.replace(/\b(TOI|DEN|TO)\s+\d{6,20}\b[\s\S]*$/i, " ");
+
+  // Nếu có STK người nhận (từ bankConfig) xuất hiện kèm tên chủ TK lớp ở phần cuối -> loại bỏ
+  const recAcct = (recipientAccountNumber || "").replace(/[^0-9]/g, "");
+  if (recAcct.length >= 6) {
+    const recAcctRegex = new RegExp(`\\b${recAcct}\\b[\\s\\S]*$`, "i");
+    text = text.replace(recAcctRegex, " ");
+  }
+
+  // Bỏ các cụm tiền tố mã giao dịch VCB/TPB/MB/Techcombank để số trong mã GD không bị nhầm thành SĐT
+  text = text.replace(/\bMBVCB\.[0-9]+\.[A-Z0-9]+\.?/g, " ");
+  text = text.replace(/\bFT\d{8,}\b/g, " ");
+  // Bỏ cụm "CT TU <STK>" (bỏ cả chữ "TU" để tránh dính "TU NGUYEN" -> nhầm thành tên "Tú Nguyễn"!), giữ lại HỌ TÊN người gửi ngay sau đó
+  text = text.replace(/\bCT\s+TU\s+\d{6,20}\b/g, " ");
+  text = text.replace(/\bCT\s+TU\b/g, " ");
+
+  // Nếu tên chủ TK lớp vẫn dính ngay sau chữ TAI <BANK> mà không có prefix TCDN4
+  const recNameUpper = normalizeUpper(recipientAccountName || "").trim();
+  if (recNameUpper.length >= 5) {
+    const tailRecipient = new RegExp(`\\b(TOI|DEN|TO)\\s+${recNameUpper.replace(/\s+/g, "\\s+")}\\b.*$`, "i");
+    text = text.replace(tailRecipient, " ");
+  }
+
+  const normalizedWords = text
+    .replace(/[^A-Z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const wordsArr = normalizedWords ? normalizedWords.split(" ") : [];
+  const contentWords = new Set(wordsArr);
+  const standaloneDigitTokens = wordsArr.filter((w) => /^\d{4,12}$/.test(w));
+
+  return {
+    matchingText: normalizedWords,
+    spacedContent: ` ${normalizedWords} `,
+    cleanContent: normalizedWords.replace(/\s+/g, ""),
+    contentWords,
+    standaloneDigitTokens,
+  };
+}
+
+/**
+ * Chọn nội dung hiển thị gọn sạch cho Zalo (tránh lặp 2 lần khi SePay gửi cả content và description giống nhau).
+ */
+function pickDisplayContent(content?: string, description?: string, code?: string): string {
+  const c = String(content || "").trim();
+  const d = String(description || "").trim();
+  if (c) return c;
+  if (d) return d.replace(/^BankAPINotify\s+/i, "").trim();
+  return String(code || "").trim();
+}
+
+/**
+ * Trích xuất tên người chuyển gợi ý từ nội dung CK khi chưa có hồ sơ trên website
+ * (VD: "TCDN4 VU THI BICH DAO 0368883236" -> "VU THI BICH DAO").
+ */
+function extractFallbackSenderName(matchingText: string, syntaxPrefix?: string): string | null {
+  const prefix = normalizeUpper(syntaxPrefix || "TCDN4").replace(/[^A-Z0-9]/g, "");
+  if (prefix) {
+    const m = matchingText.match(
+      new RegExp(`\\b${prefix}\\s+(?:AO\\s+)?([A-Z]{2,}(?:\\s+[A-Z]{2,}){1,4})`)
+    );
+    if (m?.[1]) return m[1].trim();
+  }
+  const ctMatch = matchingText.match(/\bCT\s+TU\s+([A-Z]{2,}(?:\s+[A-Z]{2,}){1,4})/);
+  if (ctMatch?.[1]) return ctMatch[1].trim();
+  return null;
+}
+
+/**
+ * Chấm điểm mức độ khớp giữa nội dung chuyển khoản ngân hàng (ĐÃ LÀM SẠCH) và một thành viên.
+ * Dùng khớp nguyên từ (word-boundary) để tuyệt đối tránh khớp nhầm chuỗi con (VD: "YEN" trong "NGUYEN").
  * Trả về điểm số (0 = không khớp; càng cao càng chính xác).
  */
 function scoreMemberMatch(
   cleanContent: string,
   spacedContent: string,
+  contentWords: Set<string>,
+  standaloneDigitTokens: string[],
   member: { id?: string; fullName?: string; phone?: string; className?: string }
 ): { score: number; reason: string } {
   const phoneDigits = (member.phone || "").replace(/[^0-9]/g, "");
@@ -101,39 +196,55 @@ function scoreMemberMatch(
     return { score: 95, reason: "registration_id" };
   }
 
-  // 3. Khớp chính xác nguyên họ tên không dấu viết liền (VD: TRANVUYENLINH)
-  if (nameClean.length >= 4 && cleanContent.includes(nameClean)) {
-    return { score: 90, reason: "exact_full_name" };
+  // 3. Khớp chính xác nguyên họ tên (nguyên cụm có khoảng trắng hoặc viết liền >= 7 ký tự)
+  if (nameTokens.length >= 2) {
+    const exactSpaced = ` ${nameTokens.join(" ")} `;
+    if (spacedContent.includes(exactSpaced) || (nameClean.length >= 7 && cleanContent.includes(nameClean))) {
+      return { score: 90, reason: "exact_full_name" };
+    }
   }
 
-  // 4. Khớp ĐỦ các từ trong họ tên bất kể thứ tự (VD: profile "Hiệp Cao Tuấn" vs CK "CAO TUAN HIEP")
-  if (nameTokens.length >= 2 && nameTokens.every((t) => cleanContent.includes(t))) {
+  // 4. Khớp ĐỦ 100% các từ trong họ tên bất kể thứ tự — BẮT BUỘC KHỚP NGUYÊN TỪ
+  if (nameTokens.length >= 2 && nameTokens.every((t) => contentWords.has(t))) {
     return { score: 85, reason: "all_name_tokens_any_order" };
   }
 
-  // 5. Khớp 6 số cuối SĐT
-  if (phoneLast6.length === 6 && cleanContent.includes(phoneLast6)) {
+  // 5. Khớp 6 số cuối SĐT trong một nhóm số độc lập (không khớp giữa mã giao dịch dài)
+  if (
+    phoneLast6.length === 6 &&
+    standaloneDigitTokens.some((tok) => tok === phoneLast6 || (tok.length <= 11 && tok.endsWith(phoneLast6)))
+  ) {
     return { score: 80, reason: "phone_last6" };
   }
 
-  // 6. Khớp 4 số cuối SĐT
-  if (phoneLast4.length === 4 && cleanContent.includes(phoneLast4)) {
-    // Ưu tiên cao hơn nếu có thêm 1 từ của tên hoặc chữ TCDN4
-    const hasNameHint = nameTokens.some((t) => t.length >= 3 && cleanContent.includes(t));
-    return { score: hasNameHint ? 78 : 65, reason: "phone_last4" };
+  // 6. Khớp 4 số cuối SĐT — BẮT BUỘC đi kèm ít nhất 1 từ nguyên vẹn của họ tên
+  if (
+    phoneLast4.length === 4 &&
+    standaloneDigitTokens.some((tok) => tok === phoneLast4 || (tok.length <= 11 && tok.endsWith(phoneLast4)))
+  ) {
+    const hasWholeNameWord = nameTokens.some((t) => t.length >= 3 && contentWords.has(t));
+    if (hasWholeNameWord) {
+      return { score: 75, reason: "phone_last4_with_name" };
+    }
   }
 
-  // 7. Khớp tên gọi (2 từ cuối cùng của họ tên, VD: "YEN LINH", "PHUC NGHIA", "TUAN HIEP")
-  // Hoặc 2 từ bất kỳ độ dài >= 3 trong tên (VD: profile "Hiệp Cao Tuấn" -> "TUAN" + "HIEP")
+  // 7. Khớp tên gọi (2 từ cuối đứng liền kề nguyên vẹn, VD: " YEN LINH ", " BICH DAO ", " PHUC NGHIA ")
   if (nameTokens.length >= 2) {
     const lastTwo = nameTokens.slice(-2);
-    const lastTwoJoined = lastTwo.join("");
-    if (lastTwoJoined.length >= 5 && cleanContent.includes(lastTwoJoined)) {
+    const lastTwoSpaced = ` ${lastTwo.join(" ")} `;
+    if (lastTwo.join("").length >= 5 && spacedContent.includes(lastTwoSpaced)) {
       return { score: 70, reason: "last_two_name_words" };
     }
-    // Khớp ít nhất 2 từ riêng biệt (tổng >= 6 ký tự) xuất hiện trong nội dung CK
-    const matchedTokens = nameTokens.filter((t) => t.length >= 3 && spacedContent.includes(t));
-    if (matchedTokens.length >= 2 && matchedTokens.join("").length >= 6) {
+
+    // Khớp ít nhất 2 từ NGUYÊN VẸN (length >= 3) trong họ tên VÀ phải chứa TÊN GỌI (từ cuối cùng)
+    // (Tránh trùng họ phổ biến như TRAN/NGUYEN hoặc từ lót, và tuyệt đối không khớp chuỗi con như YEN trong NGUYEN)
+    const givenName = nameTokens[nameTokens.length - 1];
+    const matchedWholeTokens = nameTokens.filter((t) => t.length >= 3 && contentWords.has(t));
+    if (
+      matchedWholeTokens.length >= 2 &&
+      matchedWholeTokens.join("").length >= 6 &&
+      (nameTokens.length === 2 || contentWords.has(givenName))
+    ) {
       return { score: 62, reason: "two_name_tokens" };
     }
   }
@@ -225,14 +336,24 @@ export async function POST(request: Request) {
       });
     }
 
-    const combinedRawContent = [content, description, code].filter(Boolean).join(" ").trim();
-    const upperContent = normalizeUpper(combinedRawContent);
-    const spacedContent = ` ${upperContent.replace(/[^A-Z0-9\s]/g, " ").replace(/\s+/g, " ")} `;
-    const cleanContent = upperContent.replace(/[^A-Z0-9]/g, "");
+    const displayContent = pickDisplayContent(content, description, code);
+    const {
+      matchingText,
+      spacedContent,
+      cleanContent,
+      contentWords,
+      standaloneDigitTokens,
+    } = sanitizeTransferContentForMatching(
+      displayContent,
+      bankConfig.accountNumber || accountNumber,
+      bankConfig.accountName
+    );
+    const combinedRawContent = displayContent;
     const amountNum = Number(transferAmount) || 0;
     const txRef = String(referenceCode || sepayTxId || gateway || "SEPAY_AUTO");
 
-    let matchedName = "Thành viên TCDN4";
+    const fallbackSender = extractFallbackSenderName(matchingText, bankConfig.syntaxPrefix);
+    let matchedName = fallbackSender || "Thành viên TCDN4";
     let matchedClass = "TC4";
     let matchedShirtSize = "L (Nam)";
     let matchedRegType: "attending" | "shirt_only" = "attending";
@@ -241,162 +362,219 @@ export async function POST(request: Request) {
     let matchedId = "";
     let saveOk = false;
 
-    // 3. Khớp lệnh thông minh với danh sách đăng ký tập trung (loadRegistrations)
+    // 3. Đối soát HỢP NHẤT trên CẢ danh sách đăng ký (allRegs) VÀ toàn bộ danh bạ (dbProfiles) cùng lúc
+    //    -> Đảm bảo khớp SĐT chính xác (100đ) trong danh bạ LUÔN thắng điểm khớp mờ ở danh sách cũ,
+    //       và tuyệt đối không ghi đè thành viên đã xác nhận nếu chỉ khớp mờ (< 95đ).
     try {
-      const allRegs = await loadRegistrations();
-      if (allRegs && allRegs.length > 0) {
-        // Chấm điểm toàn bộ phiếu đang pending (và cả phiếu đã confirmed phòng trường hợp kiểm tra lại)
-        let bestIdx = -1;
-        let bestScore = 0;
-        let bestReason = "none";
+      const supabase = getSupabaseAdmin();
+      const [allRegs, profilesRes] = await Promise.all([
+        loadRegistrations(),
+        supabase.from("profiles").select("*"),
+      ]);
+      const dbProfiles = profilesRes?.data || [];
 
-        allRegs.forEach((reg, idx) => {
-          const { score, reason } = scoreMemberMatch(cleanContent, spacedContent, {
+      type Candidate =
+        | {
+            source: "reg";
+            regIdx: number;
+            reg: (typeof allRegs)[number];
+            score: number;
+            effectiveScore: number;
+            reason: string;
+          }
+        | {
+            source: "profile";
+            profile: any;
+            score: number;
+            effectiveScore: number;
+            reason: string;
+          };
+
+      let bestCandidate: Candidate | null = null;
+      const regIdsSet = new Set(allRegs.map((r) => (r.id || "").toLowerCase()).filter(Boolean));
+      const regPhonesSet = new Set(
+        allRegs
+          .map((r) => (r.phone || "").replace(/[^0-9]/g, ""))
+          .filter((p) => p.length >= 9)
+      );
+
+      // 3a. Chấm điểm toàn bộ danh sách đăng ký hiện có
+      for (let idx = 0; idx < allRegs.length; idx++) {
+        const reg = allRegs[idx];
+        const { score, reason } = scoreMemberMatch(
+          cleanContent,
+          spacedContent,
+          contentWords,
+          standaloneDigitTokens,
+          {
             id: reg.id,
             fullName: reg.fullName,
             phone: reg.phone,
             className: reg.className,
-          });
-          // Ưu tiên phiếu đang pending lên trên phiếu đã confirmed
-          const effectiveScore = reg.status === "pending" ? score + 10 : score;
-          if (score > 0 && effectiveScore > bestScore) {
-            bestScore = effectiveScore;
-            bestIdx = idx;
-            bestReason = reason;
           }
-        });
-
-        if (bestIdx >= 0) {
-          const target = allRegs[bestIdx];
-          const looksLikeShirtOnly =
-            target.registrationType === "shirt_only" ||
-            (amountNum > 0 && amountNum < 500000 && (spacedContent.includes(" AO ") || cleanContent.includes("TCDN4AO")));
-          matchedRegType = looksLikeShirtOnly ? "shirt_only" : "attending";
-          isMatched = true;
-          matchReason = bestReason;
-          matchedName = target.fullName;
-          matchedClass = target.className;
-          matchedId = target.id;
-          matchedShirtSize = target.shirtSize || "L (Nam)";
-          const targetPhoneClean = (target.phone || "").replace(/[^0-9]/g, "");
-
-          // Cập nhật trạng thái sang confirmed (cập nhật luôn mọi bản ghi trùng ID/SĐT nếu có)
-          const updated = allRegs.map((reg, idx) => {
-            const regPhoneClean = (reg.phone || "").replace(/[^0-9]/g, "");
-            const isSamePerson =
-              idx === bestIdx ||
-              (target.id && reg.id === target.id) ||
-              (targetPhoneClean.length >= 9 && regPhoneClean === targetPhoneClean);
-
-            if (isSamePerson) {
-              return {
-                ...reg,
-                registrationType: matchedRegType,
-                status: "confirmed" as const,
-                paidAmount:
-                  amountNum > 0
-                    ? amountNum
-                    : reg.paidAmount ||
-                      (matchedRegType === "shirt_only"
-                        ? bankConfig.shirtOnlyAmount || 250000
-                        : bankConfig.amount || 1000000),
-                paymentRef: txRef,
-                confirmedAt: new Date().toISOString(),
-                note: (reg.note ? reg.note + " | " : "") + `SePay tự động khớp (${bestReason}): ${txRef}`,
-              };
-            }
-            return reg;
-          });
-
-          saveOk = await saveRegistrations(updated);
-
-          // Đồng bộ attendance_status trên bảng profiles (giữ đúng shirt_only nếu là đặt áo kỷ niệm)
-          try {
-            if (matchedId && !matchedId.startsWith("reg-") && !matchedId.startsWith("profile-")) {
-              const supabase = getSupabaseAdmin();
-              await supabase.from("profiles").update({ attendance_status: matchedRegType }).eq("id", matchedId);
-            }
-          } catch {}
+        );
+        if (score <= 0) continue;
+        // Không bao giờ khớp mờ lại vào người ĐÃ xác nhận thanh toán (chỉ cho phép nếu khớp SĐT đầy đủ / ID >= 95đ)
+        if (reg.status === "confirmed" && score < 95) continue;
+        const effectiveScore = reg.status === "pending" ? score + 12 : score;
+        if (!bestCandidate || effectiveScore > bestCandidate.effectiveScore) {
+          bestCandidate = {
+            source: "reg",
+            regIdx: idx,
+            reg,
+            score,
+            effectiveScore,
+            reason,
+          };
         }
       }
 
-      // 4. Nếu chưa khớp trong registrations, đối soát trong bảng profiles trên Supabase
-      if (!isMatched) {
-        const supabase = getSupabaseAdmin();
-        const { data: dbProfiles } = await supabase.from("profiles").select("*");
-        if (dbProfiles && dbProfiles.length > 0) {
-          let bestProfile: any = null;
-          let bestScore = 0;
-          let bestReason = "none";
-
-          for (const p of dbProfiles) {
-            const { score, reason } = scoreMemberMatch(cleanContent, spacedContent, {
-              id: p.id,
-              fullName: p.full_name,
-              phone: p.phone,
-              className: p.class_name,
-            });
-            if (score > bestScore) {
-              bestScore = score;
-              bestProfile = p;
-              bestReason = reason;
-            }
+      // 3b. Chấm điểm toàn bộ thành viên trong bảng profiles (kể cả chưa bấm Lưu bước 2)
+      for (const p of dbProfiles) {
+        const pId = (p.id || "").toLowerCase();
+        const pPhone = (p.phone || "").replace(/[^0-9]/g, "");
+        if ((pId && regIdsSet.has(pId)) || (pPhone.length >= 9 && regPhonesSet.has(pPhone))) {
+          continue; // Đã chấm trong allRegs
+        }
+        const { score, reason } = scoreMemberMatch(
+          cleanContent,
+          spacedContent,
+          contentWords,
+          standaloneDigitTokens,
+          {
+            id: p.id,
+            fullName: p.full_name,
+            phone: p.phone,
+            className: p.class_name,
           }
+        );
+        if (score <= 0) continue;
+        // Ưu tiên thành viên chưa đóng phí (+8) hơn người đã confirmed (+0)
+        const effectiveScore = score + 8;
+        if (!bestCandidate || effectiveScore > bestCandidate.effectiveScore) {
+          bestCandidate = {
+            source: "profile",
+            profile: p,
+            score,
+            effectiveScore,
+            reason: `profile_${reason}`,
+          };
+        }
+      }
 
-          if (bestProfile && bestScore > 0) {
-            const isProfileShirtOnly =
-              bestProfile.attendance_status === "shirt_only" ||
-              (amountNum > 0 && amountNum < 500000);
-            matchedRegType = isProfileShirtOnly ? "shirt_only" : "attending";
-            isMatched = true;
-            matchReason = `profile_${bestReason}`;
-            matchedName = bestProfile.full_name || "Thành viên K33";
-            matchedClass = (bestProfile.class_name as any) || "TC10";
-            matchedId = bestProfile.id;
-            matchedShirtSize = bestProfile.shirt_size || "L (Nam)";
-            const pPhone = (bestProfile.phone || "").replace(/[^0-9]/g, "");
+      if (bestCandidate && bestCandidate.source === "reg") {
+        const target = bestCandidate.reg;
+        const bestIdx = bestCandidate.regIdx;
+        const bestReason = bestCandidate.reason;
+        const looksLikeShirtOnly =
+          target.registrationType === "shirt_only" ||
+          (target.status !== "confirmed" &&
+            amountNum > 0 &&
+            amountNum < 500000 &&
+            (spacedContent.includes(" AO ") || cleanContent.includes("TCDN4AO")));
+        matchedRegType = looksLikeShirtOnly ? "shirt_only" : "attending";
+        isMatched = true;
+        matchReason = bestReason;
+        matchedName = target.fullName;
+        matchedClass = target.className;
+        matchedId = target.id;
+        matchedShirtSize = target.shirtSize || "L (Nam)";
+        const targetPhoneClean = (target.phone || "").replace(/[^0-9]/g, "");
 
-            // Cập nhật profile theo đúng loại (attending hoặc shirt_only)
-            try {
-              await supabase.from("profiles").update({ attendance_status: matchedRegType }).eq("id", bestProfile.id);
-            } catch {}
+        // Cập nhật trạng thái sang confirmed (cập nhật luôn mọi bản ghi trùng ID/SĐT nếu có)
+        const updated = allRegs.map((reg, idx) => {
+          const regPhoneClean = (reg.phone || "").replace(/[^0-9]/g, "");
+          const isSamePerson =
+            idx === bestIdx ||
+            (target.id && reg.id === target.id) ||
+            (targetPhoneClean.length >= 9 && regPhoneClean === targetPhoneClean);
 
-            // Cập nhật / Thêm mới vào danh sách registrations
-            const currentRegs = await loadRegistrations();
-            const newConfirmedReg = {
-              id: bestProfile.id || `reg-${Date.now()}`,
-              fullName: bestProfile.full_name || "Thành viên K33",
-              className: (bestProfile.class_name as any) || "TC10",
-              phone: bestProfile.phone || "",
-              shirtSize: bestProfile.shirt_size || "L (Nam)",
-              address: bestProfile.delivery_address || (bestProfile.location_region === "hn" ? "Hà Nội" : "TP. Hồ Chí Minh"),
-              avatarUrl: bestProfile.avatar_url || undefined,
-              guestsCount: 0,
+          if (isSamePerson) {
+            return {
+              ...reg,
               registrationType: matchedRegType,
               status: "confirmed" as const,
               paidAmount:
                 amountNum > 0
                   ? amountNum
-                  : matchedRegType === "shirt_only"
-                  ? bankConfig.shirtOnlyAmount || 250000
-                  : bankConfig.amount || 1000000,
+                  : reg.paidAmount ||
+                    (matchedRegType === "shirt_only"
+                      ? bankConfig.shirtOnlyAmount || 250000
+                      : bankConfig.amount || 1000000),
               paymentRef: txRef,
               confirmedAt: new Date().toISOString(),
-              createdAt: new Date().toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }),
-              note: `SePay tự động khớp từ danh bạ (${bestReason}): ${txRef}`,
+              note: (reg.note ? reg.note + " | " : "") + `SePay tự động khớp (${bestReason}): ${txRef}`,
             };
-
-            const existingIdx = currentRegs.findIndex(
-              (r: any) => r.id === bestProfile.id || (pPhone.length >= 9 && (r.phone || "").replace(/[^0-9]/g, "") === pPhone)
-            );
-            if (existingIdx >= 0) {
-              currentRegs[existingIdx] = { ...currentRegs[existingIdx], ...newConfirmedReg };
-            } else {
-              currentRegs.unshift(newConfirmedReg);
-            }
-            saveOk = await saveRegistrations(currentRegs);
           }
+          return reg;
+        });
+
+        saveOk = await saveRegistrations(updated);
+
+        // Đồng bộ attendance_status trên bảng profiles (giữ đúng shirt_only nếu là đặt áo kỷ niệm)
+        try {
+          if (matchedId && !matchedId.startsWith("reg-") && !matchedId.startsWith("profile-")) {
+            await supabase.from("profiles").update({ attendance_status: matchedRegType }).eq("id", matchedId);
+          }
+        } catch {}
+      } else if (bestCandidate && bestCandidate.source === "profile") {
+        const bestProfile = bestCandidate.profile;
+        const bestReason = bestCandidate.reason;
+        const isProfileShirtOnly =
+          bestProfile.attendance_status === "shirt_only" ||
+          (amountNum > 0 && amountNum < 500000);
+        matchedRegType = isProfileShirtOnly ? "shirt_only" : "attending";
+        isMatched = true;
+        matchReason = bestReason;
+        matchedName = bestProfile.full_name || "Thành viên K33";
+        matchedClass = (bestProfile.class_name as any) || "TC10";
+        matchedId = bestProfile.id;
+        matchedShirtSize = bestProfile.shirt_size || "L (Nam)";
+        const pPhone = (bestProfile.phone || "").replace(/[^0-9]/g, "");
+
+        // Cập nhật profile theo đúng loại (attending hoặc shirt_only)
+        try {
+          await supabase.from("profiles").update({ attendance_status: matchedRegType }).eq("id", bestProfile.id);
+        } catch {}
+
+        // Cập nhật / Thêm mới vào danh sách registrations
+        const currentRegs = [...allRegs];
+        const newConfirmedReg = {
+          id: bestProfile.id || `reg-${Date.now()}`,
+          fullName: bestProfile.full_name || "Thành viên K33",
+          className: (bestProfile.class_name as any) || "TC10",
+          phone: bestProfile.phone || "",
+          shirtSize: bestProfile.shirt_size || "L (Nam)",
+          address:
+            bestProfile.delivery_address ||
+            (bestProfile.location_region === "hn" ? "Hà Nội" : "TP. Hồ Chí Minh"),
+          avatarUrl: bestProfile.avatar_url || undefined,
+          guestsCount: 0,
+          registrationType: matchedRegType,
+          status: "confirmed" as const,
+          paidAmount:
+            amountNum > 0
+              ? amountNum
+              : matchedRegType === "shirt_only"
+              ? bankConfig.shirtOnlyAmount || 250000
+              : bankConfig.amount || 1000000,
+          paymentRef: txRef,
+          confirmedAt: new Date().toISOString(),
+          createdAt: new Date().toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }),
+          note: `SePay tự động khớp từ danh bạ (${bestReason}): ${txRef}`,
+        };
+
+        const existingIdx = currentRegs.findIndex(
+          (r: any) =>
+            r.id === bestProfile.id ||
+            (pPhone.length >= 9 && (r.phone || "").replace(/[^0-9]/g, "") === pPhone)
+        );
+        if (existingIdx >= 0) {
+          currentRegs[existingIdx] = { ...currentRegs[existingIdx], ...newConfirmedReg };
+        } else {
+          currentRegs.unshift(newConfirmedReg);
         }
+        saveOk = await saveRegistrations(currentRegs);
       }
     } catch (err) {
       console.warn("Lỗi khớp lệnh manifest registrations:", err);

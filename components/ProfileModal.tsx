@@ -1348,7 +1348,13 @@ export default function ProfileModal({
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => setShowQrModal(true)}
+                      onClick={() => {
+                        if (!myRegistration) {
+                          void handleRegisterAttendance();
+                        } else {
+                          setShowQrModal(true);
+                        }
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-ueh active:scale-98 transition-all shrink-0 disabled:opacity-50 cursor-pointer"
                     >
                       <QrCode size={13} className="text-ueh-gold" /> Mã VietQR
@@ -1475,7 +1481,13 @@ export default function ProfileModal({
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={() => setShowQrModal(true)}
+                        onClick={() => {
+                          if (!myRegistration) {
+                            void handleRegisterShirtOnly();
+                          } else {
+                            setShowQrModal(true);
+                          }
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-ueh-orange px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-orange-600 active:scale-98 transition-all shrink-0 disabled:opacity-50 cursor-pointer"
                       >
                         <QrCode size={13} className="text-amber-100" /> Mã VietQR
