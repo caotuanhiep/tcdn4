@@ -47,6 +47,8 @@ export interface RegistrationItem {
   confirmedAt?: string;
   paymentRef?: string;
   note?: string;
+  drinkOrder?: string;
+  drinkNote?: string;
 }
 
 export interface AlumniStats {
@@ -344,6 +346,8 @@ export async function loadMergedRegistrations(
       confirmedAt: matchedManifest?.confirmedAt,
       paymentRef: matchedManifest?.paymentRef,
       note: matchedManifest?.note,
+      drinkOrder: resolvedType === "shirt_only" ? undefined : matchedManifest?.drinkOrder,
+      drinkNote: resolvedType === "shirt_only" ? undefined : matchedManifest?.drinkNote,
     });
   }
 
@@ -382,7 +386,7 @@ export async function loadMergedRegistrations(
 export async function syncProfileToRegistrations(
   profile: Partial<Profile> & { id: string },
   client?: SupabaseClient,
-  options?: { guestsCount?: number }
+  options?: { guestsCount?: number; drinkOrder?: string; drinkNote?: string }
 ): Promise<void> {
   const manifest = await loadManifestRegistrations(client);
   const pId = profile.id.toLowerCase();
@@ -457,6 +461,16 @@ export async function syncProfileToRegistrations(
       note: isFree
         ? existing?.note || "Miễn chi phí họp lớp (thành viên tỉnh xa)"
         : existing?.note,
+      drinkOrder: isShirtOnly
+        ? undefined
+        : options?.drinkOrder !== undefined
+        ? options.drinkOrder.trim() || undefined
+        : existing?.drinkOrder,
+      drinkNote: isShirtOnly
+        ? undefined
+        : options?.drinkNote !== undefined
+        ? options.drinkNote.trim() || undefined
+        : existing?.drinkNote,
     };
 
     if (existingIdx >= 0) {
@@ -475,6 +489,12 @@ export async function syncProfileToRegistrations(
     if (profile.shirt_size) item.shirtSize = profile.shirt_size.trim();
     if (typeof options?.guestsCount === "number" && Number.isFinite(options.guestsCount)) {
       item.guestsCount = Math.max(0, Math.floor(options.guestsCount));
+    }
+    if (options?.drinkOrder !== undefined && item.registrationType !== "shirt_only") {
+      item.drinkOrder = options.drinkOrder.trim() || undefined;
+    }
+    if (options?.drinkNote !== undefined && item.registrationType !== "shirt_only") {
+      item.drinkNote = options.drinkNote.trim() || undefined;
     }
     if (profile.delivery_address !== undefined && profile.delivery_address !== null) {
       const addr = profile.delivery_address.trim();

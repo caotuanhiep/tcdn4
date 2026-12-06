@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Coffee,
+  Copy,
   QrCode,
   Receipt,
   Search,
@@ -18,6 +20,7 @@ import { useToast } from "@/components/ToastProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
 import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { DEFAULT_BANK_INFO, fetchBankInfo, getBankInfo, type BankConfig } from "@/lib/bank";
+import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
 import type { ExpenseItem } from "@/lib/expenses";
 import MemberQrModal, { type QrTargetMember } from "@/app/admin/MemberQrModal";
 import ExpensesSection from "@/app/admin/ExpensesSection";
@@ -166,6 +169,36 @@ export default function RegistrationsPanel() {
     toast.success("Đã sao chép bảng tổng hợp size áo để gửi xưởng may!");
   };
 
+  const attendingMembers = list.filter((r) => r.registrationType !== "shirt_only");
+  const drinkOrderedMembers = attendingMembers.filter((r) => Boolean(r.drinkOrder?.trim()));
+  const drinkGroupedList = Object.entries(
+    drinkOrderedMembers.reduce<Record<string, number>>((acc, r) => {
+      const key = r.drinkOrder!.trim();
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {})
+  ).sort((a, b) => b[1] - a[1]);
+
+  const copyDrinkSummary = () => {
+    if (drinkOrderedMembers.length === 0) {
+      toast.info("Chưa có thành viên nào chọn món nước Cafe LIFE.");
+      return;
+    }
+    const groupedText = drinkGroupedList
+      .map(([drink, count]) => `- ${drink}: ${count} ly`)
+      .join("\n");
+    const detailText = drinkOrderedMembers
+      .map((r, i) => `${i + 1}. ${r.fullName} (${r.className}): ${formatDrinkDisplay(r.drinkOrder, r.drinkNote)}`)
+      .join("\n");
+    navigator.clipboard.writeText(
+      `ĐƠN ĐẶT NƯỚC QUÁN CAFE LIFE (CƠ SỞ B UEH - SÁNG 12/12)\n` +
+        `Tổng cộng: ${drinkOrderedMembers.length} ly\n\n` +
+        `1) TỔNG HỢP THEO MÓN:\n${groupedText}\n\n` +
+        `2) CHI TIẾT TỪNG THÀNH VIÊN:\n${detailText}`
+    );
+    toast.success("Đã sao chép đơn đặt nước Cafe LIFE để gửi quán!");
+  };
+
   const filtered = list.filter((item) => {
     if (classFilter !== "all" && item.className !== classFilter) return false;
     if (searchTerm.trim()) {
@@ -173,7 +206,8 @@ export default function RegistrationsPanel() {
       return (
         item.fullName.toLowerCase().includes(q) ||
         item.phone.includes(q) ||
-        item.address.toLowerCase().includes(q)
+        item.address.toLowerCase().includes(q) ||
+        (item.drinkOrder || "").toLowerCase().includes(q)
       );
     }
     return true;
@@ -219,6 +253,12 @@ export default function RegistrationsPanel() {
           >
             <Receipt size={14} />
             <span>{subTab === "expenses" ? "Xem Danh sách Thu phí" : `Sổ Chi Tiêu (${expenses.length})`}</span>
+          </button>
+          <button
+            onClick={copyDrinkSummary}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
+          >
+            <Coffee size={14} className="text-amber-700" /> Xuất Đơn Cafe LIFE ({drinkOrderedMembers.length})
           </button>
           <button
             onClick={copyShirtSummary}
@@ -362,13 +402,63 @@ export default function RegistrationsPanel() {
         />
       ) : (
         <>
-          {/* Filter and Search */}
+          {/* Tổng hợp đặt nước Quán Cafe LIFE (Cơ sở B) */}
+      <div className="rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50/80 via-white to-orange-50/50 p-4 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-2xs">
+              <Coffee size={17} />
+            </div>
+            <div>
+              <div className="text-xs sm:text-sm font-black text-amber-950">
+                Tổng Hợp Đặt Nước — Quán Cafe LIFE (Cơ sở B)
+              </div>
+              <div className="text-[11px] text-slate-600">
+                Đã chọn món:{" "}
+                <strong className="text-amber-800 font-bold">
+                  {drinkOrderedMembers.length} / {attendingMembers.length}
+                </strong>{" "}
+                thành viên tham gia trực tiếp
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={copyDrinkSummary}
+            className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+          >
+            <Copy size={13} /> Sao chép gửi Cafe LIFE
+          </button>
+        </div>
+
+        {drinkGroupedList.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {drinkGroupedList.map(([drinkName, count]) => (
+              <span
+                key={drinkName}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-slate-800 shadow-2xs"
+              >
+                <span>{drinkName}</span>
+                <span className="rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-black text-amber-800">
+                  ×{count}
+                </span>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2.5 text-[11px] text-slate-500">
+            Chưa có thành viên nào gọi nước. Khi các bạn đăng ký đi họp lớp truy cập website, popup chọn nước Cafe LIFE sẽ tự động hiện lên!
+          </p>
+        )}
+      </div>
+
+      {/* Filter and Search */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl bg-white p-3 border border-slate-100 shadow-2xs">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
           <input
             type="text"
-            placeholder="Tìm theo tên, SĐT, địa chỉ..."
+            placeholder="Tìm theo tên, SĐT, địa chỉ, món nước..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs focus:border-ueh focus:bg-white focus:outline-none"
@@ -402,6 +492,7 @@ export default function RegistrationsPanel() {
               <th className="px-4 py-3">Lớp</th>
               <th className="px-4 py-3">SĐT</th>
               <th className="px-4 py-3">Size Áo</th>
+              <th className="px-4 py-3">Nước Cafe LIFE</th>
               <th className="px-4 py-3">Địa chỉ nhận áo</th>
               <th className="px-4 py-3">Ngày ĐK</th>
               <th className="px-4 py-3 text-center">Trạng thái</th>
@@ -436,6 +527,25 @@ export default function RegistrationsPanel() {
                 </td>
                 <td className="px-4 py-3 text-slate-600">{item.phone}</td>
                 <td className="px-4 py-3 font-semibold text-slate-800">{item.shirtSize}</td>
+                <td className="px-4 py-3">
+                  {item.registrationType === "shirt_only" ? (
+                    <span className="text-[11px] text-slate-300">—</span>
+                  ) : item.drinkOrder ? (
+                    <div className="max-w-[180px]">
+                      <div className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                        <Coffee size={11} className="text-amber-600 shrink-0" />
+                        <span className="truncate">{item.drinkOrder}</span>
+                      </div>
+                      {item.drinkNote && (
+                        <div className="text-[10px] text-slate-500 mt-0.5 truncate" title={item.drinkNote}>
+                          Ghi chú: {item.drinkNote}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-slate-400 italic">Chưa chọn</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-slate-500 max-w-[180px] truncate">{item.address}</td>
                 <td className="px-4 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                   {formatRegistrationDate(item.createdAt)}

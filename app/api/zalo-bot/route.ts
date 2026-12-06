@@ -437,9 +437,9 @@ Quy tắc trả lời:
     else if (/khi nào|mấy giờ|địa điểm|thời gian|lịch trình|ngay nao|ngày nào|tổ chức ở đâu|họp ở đâu/.test(qLower)) {
       replyText =
         `🎉 [LỊCH HẸN 15 NĂM TCDN4 - K33 UEH]\n` +
-        `⏰ Thời gian: Thứ Bảy, 12/12/2026 (Bắt đầu từ 08:30 sáng)\n` +
-        `📍 Địa điểm: Giảng đường Cơ sở B, ĐH Kinh tế TP.HCM (279 Nguyễn Tri Phương, Q.10)\n` +
-        `🍻 Lịch trình: 08:30 đón tiếp nhận áo Polo & chụp ảnh; 09:30 Lễ kỷ niệm; 11:30 Đại tiệc trưa hội ngộ!\n` +
+        `⏰ Thời gian: Thứ Bảy, 12/12/2026 (Bắt đầu từ 09:00 sáng)\n` +
+        `☕ Sáng (09:00 - 11:00): Tập trung tại quán Cafe LIFE bên trong UEH Cơ sở B (279 Nguyễn Tri Phương, Q.10) — thăm trường cũ, nhận nước & áo Polo.\n` +
+        `🍻 Trưa (11:30 - 14:00): Đại tiệc trưa tại ẨM THỰC QUÊ NHÀ (05 Đ. Thành Thái, Diên Hồng, Hồ Chí Minh 700000).\n` +
         `👉 Chi tiết & đăng ký: https://tcdn4.top/#event`;
     }
     // Hỏi về khu vực sinh sống (Hà Nội, TP.HCM, nước ngoài, tỉnh khác)

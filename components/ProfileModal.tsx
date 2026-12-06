@@ -21,6 +21,7 @@ import {
   Minus,
   Plus,
   Save,
+  Coffee,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
@@ -29,6 +30,8 @@ import { getSupabase } from "@/lib/supabase/client";
 import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { DEFAULT_BANK_INFO, getBankInfo, fetchBankInfo, BankConfig } from "@/lib/bank";
 import { getAvatarInitials } from "@/lib/avatar";
+import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
+import DrinkOrderModal from "@/components/DrinkOrderModal";
 
 const DEFAULT_AVATARS = [
   { id: "boy", src: "/images/avatar-boy.png", label: "Mặc định 1" },
@@ -177,6 +180,10 @@ export default function ProfileModal({
   const [bringGuests, setBringGuests] = useState<boolean>(initialGuestsCount > 0);
   const [guestsCount, setGuestsCount] = useState<number>(initialGuestsCount > 0 ? initialGuestsCount : 1);
   const guestsTouchedRef = useRef(false);
+  const [drinkOrder, setDrinkOrder] = useState<string>(myRegistration?.drinkOrder || "");
+  const [drinkNote, setDrinkNote] = useState<string>(myRegistration?.drinkNote || "");
+  const drinkTouchedRef = useRef(false);
+  const [showDrinkPicker, setShowDrinkPicker] = useState(false);
   const [guestbookMessage, setGuestbookMessage] = useState("");
 
   const [showShirtSizePopup, setShowShirtSizePopup] = useState(false);
@@ -199,12 +206,18 @@ export default function ProfileModal({
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Đồng bộ số người thân từ myRegistration nếu dữ liệu tải xong sau khi mở modal (chỉ khi user chưa tự chỉnh)
+  // Đồng bộ số người thân & món nước Cafe LIFE từ myRegistration nếu dữ liệu tải xong sau khi mở modal
   useEffect(() => {
-    if (guestsTouchedRef.current || !myRegistration) return;
-    const regGuests = Number(myRegistration.guestsCount) || 0;
-    setBringGuests(regGuests > 0);
-    setGuestsCount(regGuests > 0 ? regGuests : 1);
+    if (!myRegistration) return;
+    if (!guestsTouchedRef.current) {
+      const regGuests = Number(myRegistration.guestsCount) || 0;
+      setBringGuests(regGuests > 0);
+      setGuestsCount(regGuests > 0 ? regGuests : 1);
+    }
+    if (!drinkTouchedRef.current && myRegistration.registrationType !== "shirt_only") {
+      setDrinkOrder(myRegistration.drinkOrder || "");
+      setDrinkNote(myRegistration.drinkNote || "");
+    }
   }, [myRegistration]);
 
   // Tải thông tin ngân hàng mới nhất từ server
@@ -401,6 +414,8 @@ export default function ProfileModal({
         shirt_size: shirtSize,
         delivery_address: deliveryAddress.trim(),
         guests_count: resolvedGuestsCount,
+        drink_order: drinkOrder.trim(),
+        drink_note: drinkNote.trim(),
       });
 
       // Nếu thành viên nhảy thẳng sang Tab 2 (chưa bấm nút Lưu ở Tab 1) -> vẫn bắn tin Điểm danh trước
@@ -1331,6 +1346,37 @@ export default function ProfileModal({
                   )}
                 </div>
 
+                {/* Gọi nước trước tại Quán Cafe LIFE (Chỉ dành cho thành viên đi họp lớp) */}
+                <div className="rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50/90 via-orange-50/50 to-white p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-600 text-white shadow-2xs">
+                      <Coffee size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold uppercase text-amber-900">
+                        Gọi nước trước — Quán Cafe LIFE (Cơ sở B)
+                      </div>
+                      {drinkOrder ? (
+                        <div className="text-xs font-extrabold text-slate-900 mt-0.5 truncate">
+                          ☕ {formatDrinkDisplay(drinkOrder, drinkNote)}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                          Tập trung tại Cafe LIFE bên trong Cơ sở B — chọn sẵn món để tới là lấy uống ngay!
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDrinkPicker(true)}
+                    className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <Coffee size={13} />
+                    <span>{drinkOrder ? "Đổi món nước" : "Chọn món nước"}</span>
+                  </button>
+                </div>
+
                 {/* Box Kinh phí & VietQR */}
                 <div className="rounded-xl border border-emerald-300 bg-white p-2.5 sm:p-3 flex items-center justify-between shadow-2xs">
                   <div>
@@ -1842,6 +1888,21 @@ export default function ProfileModal({
             </div>
           </div>
         )}
+
+        {/* Popup chọn món nước Cafe LIFE trong lúc đăng ký tham gia */}
+        <DrinkOrderModal
+          isOpen={showDrinkPicker && attendanceStatus === "attending"}
+          onClose={() => setShowDrinkPicker(false)}
+          memberName={fullName.trim() || undefined}
+          initialDrink={drinkOrder}
+          initialNote={drinkNote}
+          mode="pick"
+          onSaved={(chosenDrink, chosenNote) => {
+            drinkTouchedRef.current = true;
+            setDrinkOrder(chosenDrink);
+            setDrinkNote(chosenNote);
+          }}
+        />
       </div>
     </div>
   );

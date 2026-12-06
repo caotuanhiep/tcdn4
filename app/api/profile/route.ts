@@ -163,15 +163,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Đồng bộ tên, lớp, size áo, địa chỉ, số người thân đi cùng, trạng thái tham gia sang danh sách đăng ký 15 năm
+    // Đồng bộ tên, lớp, size áo, địa chỉ, số người thân đi cùng, món nước Cafe LIFE, trạng thái tham gia sang danh sách đăng ký 15 năm
     const rawGuests = body.guests_count ?? body.guestsCount;
     const parsedGuestsCount =
       rawGuests !== undefined && rawGuests !== null && rawGuests !== "" && Number.isFinite(Number(rawGuests))
         ? Math.max(0, Math.min(20, Math.floor(Number(rawGuests))))
         : undefined;
+    const rawDrinkOrder = body.drink_order ?? body.drinkOrder;
+    const rawDrinkNote = body.drink_note ?? body.drinkNote;
     try {
       await syncProfileToRegistrations(savedProfile, supabase, {
         guestsCount: parsedGuestsCount,
+        drinkOrder: typeof rawDrinkOrder === "string" ? rawDrinkOrder.slice(0, 120) : undefined,
+        drinkNote: typeof rawDrinkNote === "string" ? rawDrinkNote.slice(0, 160) : undefined,
       });
     } catch (syncErr) {
       console.warn("[POST /api/profile] syncProfileToRegistrations warning:", syncErr);

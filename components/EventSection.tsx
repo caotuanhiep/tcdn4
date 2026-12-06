@@ -16,14 +16,16 @@ import {
   ShieldCheck,
   ArrowRight,
   CreditCard,
+  Coffee,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
+import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
 
 const ZALO_GROUP_URL = "https://zalo.me/g/yodibu606";
 
 export default function EventSection() {
-  const { user, profile, openLogin, openProfile } = useAuth();
+  const { user, profile, openLogin, openProfile, openDrinkModal } = useAuth();
   const { registrations } = useAlumniData();
   const [filterClass, setFilterClass] = useState<string>("all");
 
@@ -163,15 +165,40 @@ export default function EventSection() {
                           <span className="text-slate-500 truncate max-w-xs">
                             Nơi nhận áo: {currentUserReg.address}
                           </span>
+                          {currentUserReg.registrationType !== "shirt_only" && currentUserReg.drinkOrder && (
+                            <>
+                              <span>•</span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 border border-amber-300/80 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                                <Coffee size={11} className="text-amber-700 shrink-0" />
+                                Cafe LIFE: {formatDrinkDisplay(currentUserReg.drinkOrder, currentUserReg.drinkNote)}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
-                    <button
-                      onClick={handleOpenRegistration}
-                      className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-xs transition-colors"
-                    >
-                      Cập nhật size áo / thông tin
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                      {currentUserReg.registrationType !== "shirt_only" && (
+                        <button
+                          type="button"
+                          onClick={openDrinkModal}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer ${
+                            currentUserReg.drinkOrder
+                              ? "bg-white text-amber-800 border border-amber-300 hover:bg-amber-50"
+                              : "bg-amber-600 hover:bg-amber-700 text-white"
+                          }`}
+                        >
+                          <Coffee size={13} />
+                          <span>{currentUserReg.drinkOrder ? "Đổi món Cafe LIFE" : "Chọn nước Cafe LIFE"}</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={handleOpenRegistration}
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                      >
+                        Cập nhật size áo / thông tin
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -193,14 +220,34 @@ export default function EventSection() {
                         <p className="text-xs text-slate-600 mt-1 leading-relaxed max-w-xl">
                           Hệ thống SePay / Ban liên lạc sẽ đối soát tự động khi tiền về tài khoản. Bạn có thể mở lại mã VietQR hoặc thay đổi size áo bất cứ lúc nào.
                         </p>
+                        {currentUserReg.registrationType !== "shirt_only" && currentUserReg.drinkOrder && (
+                          <div className="mt-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/90 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                              <Coffee size={11} className="text-amber-700 shrink-0" />
+                              Cafe LIFE: {formatDrinkDisplay(currentUserReg.drinkOrder, currentUserReg.drinkNote)}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <button
-                      onClick={handleOpenRegistration}
-                      className="self-start sm:self-auto shrink-0 flex items-center gap-2 rounded-xl bg-ueh-orange px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-orange-600 transition-all active:scale-95"
-                    >
-                      <CreditCard size={15} /> Quét mã QR / Sửa đăng ký
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                      {currentUserReg.registrationType !== "shirt_only" && (
+                        <button
+                          type="button"
+                          onClick={openDrinkModal}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-amber-300 px-3.5 py-2.5 text-xs font-bold text-amber-800 shadow-2xs hover:bg-amber-50 transition-all active:scale-95 cursor-pointer"
+                        >
+                          <Coffee size={14} />
+                          <span>{currentUserReg.drinkOrder ? "Đổi món nước" : "Chọn nước Cafe LIFE"}</span>
+                        </button>
+                      )}
+                      <button
+                        onClick={handleOpenRegistration}
+                        className="flex items-center gap-2 rounded-xl bg-ueh-orange px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-orange-600 transition-all active:scale-95 cursor-pointer"
+                      >
+                        <CreditCard size={15} /> Quét mã QR / Sửa đăng ký
+                      </button>
+                    </div>
                   </div>
                 </div>
               )
@@ -343,8 +390,8 @@ export default function EventSection() {
                   </div>
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Địa điểm tổ chức</div>
-                    <div className="text-sm font-bold text-slate-900">Sáng: UEH Cơ sở B • Trưa: Làng Nướng Nam Bộ</div>
-                    <div className="text-xs text-slate-600 font-medium">279 Nguyễn Tri Phương & 302A Tô Hiến Thành, Q.10</div>
+                    <div className="text-sm font-bold text-slate-900">Sáng: Cafe LIFE (UEH Cơ sở B) • Trưa: Ẩm Thực Quê Nhà</div>
+                    <div className="text-xs text-slate-600 font-medium">279 Nguyễn Tri Phương &amp; 05 Đ. Thành Thái, Diên Hồng, TP.HCM</div>
                   </div>
                 </div>
 
@@ -413,15 +460,15 @@ export default function EventSection() {
                     1
                   </div>
                   <div className="flex-1 rounded-2xl border border-slate-200/60 bg-white p-3.5 shadow-2xs">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="text-xs font-bold text-ueh uppercase tracking-wide">9:00 - 11:00</span>
                       <span className="text-[11px] rounded-md bg-blue-50 px-2 py-0.5 font-medium text-ueh">
-                        UEH Cơ sở B - 279 Nguyễn Tri Phương
+                        Cafe LIFE • UEH Cơ sở B (279 Nguyễn Tri Phương)
                       </span>
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900 mt-1">Thăm trường cũ</h4>
+                    <h4 className="text-sm font-bold text-slate-900 mt-1">Tập trung Cafe LIFE &amp; Thăm trường cũ</h4>
                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      Tập trung tại UEH Cơ sở B (279 Nguyễn Tri Phương, Q.10), dạo thăm lại giảng đường thanh xuân, check-in chụp hình lưu niệm tập thể và nhận áo kỷ niệm TC4.
+                      Tập trung tại quán Cafe LIFE bên trong UEH Cơ sở B (279 Nguyễn Tri Phương, Q.10), nhận ly nước đã gọi sẵn, dạo thăm lại giảng đường thanh xuân, check-in chụp hình lưu niệm tập thể và nhận áo kỷ niệm TC4.
                     </p>
                   </div>
                 </div>
@@ -431,15 +478,15 @@ export default function EventSection() {
                     2
                   </div>
                   <div className="flex-1 rounded-2xl border border-slate-200/60 bg-white p-3.5 shadow-2xs">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <span className="text-xs font-bold text-ueh-light uppercase tracking-wide">11:30 - 14:00</span>
-                      <span className="text-[11px] rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800">
-                        Làng Nướng Nam Bộ
+                      <span className="text-[11px] rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
+                        Ẩm Thực Quê Nhà • 05 Đ. Thành Thái
                       </span>
                     </div>
-                    <h4 className="text-sm font-bold text-slate-900 mt-1">Tiệc trưa hội ngộ 15 năm & giao lưu</h4>
+                    <h4 className="text-sm font-bold text-slate-900 mt-1">Tiệc trưa hội ngộ 15 năm &amp; giao lưu</h4>
                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      Nâng ly mừng 15 năm ra trường, ôn lại kỷ niệm thanh xuân thời sinh viên và chia sẻ những bước ngoặt trong sự nghiệp.
+                      Di chuyển sang quán <strong>Ẩm Thực Quê Nhà</strong> (05 Đ. Thành Thái, Diên Hồng, Hồ Chí Minh 700000), nâng ly mừng 15 năm ra trường, ôn lại kỷ niệm thanh xuân thời sinh viên và chia sẻ những bước ngoặt trong sự nghiệp.
                     </p>
                   </div>
                 </div>
@@ -586,6 +633,15 @@ export default function EventSection() {
                           {(reg.guestsCount || 0) > 0 && reg.registrationType !== "shirt_only" && (
                             <span className="rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] text-emerald-700 font-bold whitespace-nowrap">
                               +{reg.guestsCount} người thân
+                            </span>
+                          )}
+                          {reg.registrationType !== "shirt_only" && reg.drinkOrder && (
+                            <span
+                              title={`Cafe LIFE: ${formatDrinkDisplay(reg.drinkOrder, reg.drinkNote)}`}
+                              className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200/90 px-1.5 py-0.5 text-[10px] text-amber-800 font-semibold whitespace-nowrap max-w-[160px] truncate"
+                            >
+                              <Coffee size={10} className="shrink-0 text-amber-600" />
+                              <span className="truncate">{reg.drinkOrder}</span>
                             </span>
                           )}
                         </div>

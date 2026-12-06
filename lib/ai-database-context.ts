@@ -575,6 +575,19 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
   const shirtOnlyRegs = registrations.filter((r) => r.registrationType === "shirt_only");
   const freeAttendingRegs = registrations.filter((r) => r.registrationType === "attending_free");
   const attendingDirectRegs = registrations.filter((r) => r.registrationType !== "shirt_only");
+  const drinkOrders = attendingDirectRegs.filter((r) => r.drinkOrder && r.drinkOrder.trim().length > 0);
+  const drinkSummaryMap: Record<string, number> = {};
+  drinkOrders.forEach((r) => {
+    const key = r.drinkOrder!.trim();
+    drinkSummaryMap[key] = (drinkSummaryMap[key] || 0) + 1;
+  });
+  const drinkSummaryText =
+    drinkOrders.length > 0
+      ? `${drinkOrders.length}/${attendingDirectRegs.length} bạn đã chọn (${Object.entries(drinkSummaryMap)
+          .sort((a, b) => b[1] - a[1])
+          .map(([name, count]) => `${name} × ${count}`)
+          .join(", ")})`
+      : "Chưa có thành viên nào gọi nước trước";
   const birthdayMonthsSummary = Object.entries(birthdaysByMonth)
     .sort(([a], [b]) => Number(a) - Number(b))
     .map(([month, list]) => `- Tháng ${month} (${list.length} bạn): ${list.join(", ")}`)
@@ -585,8 +598,9 @@ DỮ LIỆU THỰC TẾ TỪ CƠ SỞ DỮ LIỆU & CẤU HÌNH ADMIN TCDN4 - K3
 Ngày hiện tại (giờ Việt Nam): ${vnToday.display} (Tháng ${currentMonth}).
 
 1. THÔNG TIN SỰ KIỆN HỌP MẶT 15 NĂM:
-- Thời gian: Thứ Bảy, ngày 12/12/2026 (08:30 đón tiếp check-in & nhận áo Polo; 09:30 Lễ kỷ niệm 15 năm; 11:30 Đại tiệc trưa cụng ly hội ngộ).
-- Địa điểm: Giảng đường Cơ sở B - Đại học Kinh tế TP.HCM (279 Nguyễn Tri Phương, Phường 5, Quận 10, TP.HCM).
+- Thời gian: Thứ Bảy, ngày 12/12/2026 (09:00 tập trung tại Cafe LIFE bên trong UEH Cơ sở B, nhận nước đã gọi sẵn, thăm trường cũ, chụp hình & nhận áo Polo; 11:30 Đại tiệc trưa cụng ly hội ngộ tại Ẩm Thực Quê Nhà).
+- Địa điểm buổi sáng (09:00 - 11:00): Quán Cafe LIFE bên trong UEH Cơ sở B (279 Nguyễn Tri Phương, Q.10, TP.HCM). Thành viên đăng ký tham gia có thể chọn sẵn món nước Cafe LIFE trên website để tới lấy luôn.
+- Địa điểm tiệc trưa (11:30 - 14:00): Quán ẨM THỰC QUÊ NHÀ — 05 Đ. Thành Thái, Diên Hồng, Hồ Chí Minh 700000.
 - Hạn chốt danh sách & size áo: 30/11/2026.
 - Bảng size áo Polo kỷ niệm: Nam (S <55kg, M 55-64kg, L 65-73kg, XL 74-82kg, 2XL 82-90kg, 3XL >90kg); Nữ (S <48kg, M 48-54kg, L 55-62kg, XL >62kg).
 - Website đăng ký & xem danh bạ: https://tcdn4.top/#event và https://tcdn4.top/#directory
@@ -611,6 +625,7 @@ ${bankInfo.phoneReceive ? `- SĐT hỗ trợ đối soát: ${bankInfo.phoneRecei
   + Đang chờ chuyển khoản (pending): ${pendingRegs.length} bạn.
     Danh sách chờ CK: ${pendingNames.join("; ") || "Không có"}.
 - Thống kê size áo đã đăng ký: ${shirtSizeSummary}.
+- Đặt nước trước tại Quán Cafe LIFE (Cơ sở B): ${drinkSummaryText}.
 - BÁO CÁO CHI TIÊU & TỒN QUỸ HỌP LỚP (MINH BẠCH):
   + Tổng Thu: +${totalCollectedAmount.toLocaleString("vi-VN")} VNĐ
   + Tổng Chi (${expenseItems.length} khoản): -${totalSpentAmount.toLocaleString("vi-VN")} VNĐ

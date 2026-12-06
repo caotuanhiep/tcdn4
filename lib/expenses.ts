@@ -40,7 +40,7 @@ export const EXPENSE_CATEGORIES: ReadonlyArray<{
     label: "Chi ăn uống / Tiệc gặp mặt",
     shortLabel: "Tiệc gặp mặt",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    placeholder: "VD: Đặt cọc bàn tiệc trưa tại Làng Nướng Nam Bộ",
+    placeholder: "VD: Đặt cọc bàn tiệc trưa tại Ẩm Thực Quê Nhà",
   },
   {
     id: "backdrop",

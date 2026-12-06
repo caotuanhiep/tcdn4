@@ -11,12 +11,14 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "@supabase/supabase-js";
+import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase/client";
 import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { useAlumniData } from "@/components/AlumniDataProvider";
 import type { Profile } from "@/types/database";
 import LoginModal from "@/components/LoginModal";
 import ProfileModal from "@/components/ProfileModal";
+import DrinkOrderModal from "@/components/DrinkOrderModal";
 
 interface AuthContextValue {
   user: User | null;
@@ -26,6 +28,7 @@ interface AuthContextValue {
   openLogin: () => void;
   openProfile: (initialTab?: "info" | "attendance" | unknown) => void;
   closeProfile: () => void;
+  openDrinkModal: () => void;
   signOut: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<boolean>;
   reloadProfile: () => Promise<Profile | null>;
@@ -37,7 +40,8 @@ const SUPER_ADMIN_EMAIL = "caotuanhiep@gmail.com";
 const DEV_ADMIN_ID = "647fb28f-2ab7-415e-84cd-87329017a7e0";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { profiles, refresh: refreshAlumniData } = useAlumniData();
+  const pathname = usePathname();
+  const { profiles, registrations, loading: alumniLoading, refresh: refreshAlumniData } = useAlumniData();
 
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -45,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loginOpen, setLoginOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileInitialTab, setProfileInitialTab] = useState<"info" | "attendance">("info");
+  const [drinkModalOpen, setDrinkModalOpen] = useState(false);
 
   const loadedUserIdRef = useRef<string | null>(null);
 
@@ -276,6 +281,94 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const closeProfile = useCallback(() => setProfileOpen(false), []);
 
+  // Phiếu đăng ký tham gia trực tiếp của user (KHÔNG tính shirt_only hoặc not_attending)
+  const myAttendingReg = useMemo(() => {
+    if (!user) return null;
+    const myId = user.id.toLowerCase();
+    const myPhone = (profile?.phone || "").replace(/[^0-9]/g, "");
+    return (
+      registrations.find((r) => {
+        if (r.registrationType === "shirt_only") return false;
+        if (r.id && r.id.toLowerCase() === myId) return true;
+        const rPhone = (r.phone || "").replace(/[^0-9]/g, "");
+        if (myPhone.length >= 9 && rPhone === myPhone) return true;
+        return false;
+      }) || null
+    );
+  }, [user, profile?.phone, registrations]);
+
+  const isAttendingMember = useMemo(() => {
+    if (!user) return false;
+    if (profile?.attendance_status === "not_attending" || profile?.attendance_status === "shirt_only") {
+      return false;
+    }
+    return Boolean(
+      myAttendingReg ||
+        profile?.attendance_status === "attending" ||
+        profile?.attendance_status === "attending_free"
+    );
+  }, [user, profile?.attendance_status, myAttendingReg]);
+
+  const openDrinkModal = useCallback(() => {
+    if (!isAttendingMember) return;
+    setDrinkModalOpen(true);
+  }, [isAttendingMember]);
+
+  const closeDrinkModal = useCallback(() => {
+    setDrinkModalOpen(false);
+    if (user?.id && typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(`tcdn4_drink_popup_dismissed_${user.id}`, "1");
+      } catch {
+        // ignore
+      }
+    }
+  }, [user?.id]);
+
+  // Tự động bật popup chọn nước Cafe LIFE CHỈ dành cho thành viên ĐÃ ĐĂNG KÝ ĐI HỌP LỚP và chưa chọn nước
+  const [teacherVerifiedTick, setTeacherVerifiedTick] = useState(0);
+  useEffect(() => {
+    const onVerified = () => setTeacherVerifiedTick((t) => t + 1);
+    window.addEventListener("tcdn4_teacher_verified", onVerified);
+    return () => window.removeEventListener("tcdn4_teacher_verified", onVerified);
+  }, []);
+
+  useEffect(() => {
+    if (loading || alumniLoading) return;
+    if (!user?.id || !isAttendingMember) return;
+    if (loginOpen || profileOpen || drinkModalOpen) return;
+    if (pathname?.startsWith("/admin")) return;
+    if (myAttendingReg?.drinkOrder && myAttendingReg.drinkOrder.trim().length > 0) return;
+
+    try {
+      // Không bật đè lên TeacherSecurityModal nếu người dùng chưa xác nhận thầy giáo
+      if (!localStorage.getItem("tcdn4_teacher_verified")) {
+        return;
+      }
+      if (sessionStorage.getItem(`tcdn4_drink_popup_dismissed_${user.id}`) === "1") {
+        return;
+      }
+    } catch {
+      // ignore
+    }
+
+    const timer = setTimeout(() => {
+      setDrinkModalOpen(true);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [
+    loading,
+    alumniLoading,
+    user?.id,
+    isAttendingMember,
+    loginOpen,
+    profileOpen,
+    drinkModalOpen,
+    pathname,
+    myAttendingReg?.drinkOrder,
+    teacherVerifiedTick,
+  ]);
+
   const reloadProfile = useCallback(async () => {
     return fetchUserProfileFromDb(user);
   }, [fetchUserProfileFromDb, user]);
@@ -335,11 +428,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openLogin,
       openProfile,
       closeProfile,
+      openDrinkModal,
       signOut,
       updateProfile,
       reloadProfile,
     }),
-    [user, profile, loading, openLogin, openProfile, closeProfile, signOut, updateProfile, reloadProfile]
+    [user, profile, loading, openLogin, openProfile, closeProfile, openDrinkModal, signOut, updateProfile, reloadProfile]
   );
 
   return (
@@ -350,6 +444,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         <ProfileModal
           onClose={() => setProfileOpen(false)}
           initialTab={profileInitialTab}
+        />
+      )}
+      {drinkModalOpen && isAttendingMember && user && (
+        <DrinkOrderModal
+          isOpen={drinkModalOpen}
+          onClose={closeDrinkModal}
+          memberId={myAttendingReg?.id || user.id}
+          memberName={profile?.full_name || myAttendingReg?.fullName || undefined}
+          initialDrink={myAttendingReg?.drinkOrder || ""}
+          initialNote={myAttendingReg?.drinkNote || ""}
         />
       )}
     </AuthContext.Provider>

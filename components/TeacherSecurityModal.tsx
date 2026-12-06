@@ -101,6 +101,9 @@ export default function TeacherSecurityModal() {
 
       setTimeout(() => {
         setIsOpen(false);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("tcdn4_teacher_verified"));
+        }
       }, 1000);
     } else {
       setStatus("error");

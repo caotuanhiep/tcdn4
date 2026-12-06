@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import ZaloWidget from "@/components/ZaloWidget";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import TeacherSecurityModal from "@/components/TeacherSecurityModal";
+import ChristmasSnow from "@/components/ChristmasSnow";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -113,6 +114,8 @@ export default function RootLayout({
               <Navbar />
               <main className="flex-1">{children}</main>
               <Footer />
+              {/* Hiệu ứng tuyết rơi Giáng sinh nhẹ mượt kèm nút Hide Snow */}
+              <ChristmasSnow />
               {/* Lớp bảo vệ vui vẻ: Xác thực đúng thầy giáo K33 */}
               <TeacherSecurityModal />
               {/* Thanh menu định hướng phong cách App ở chân trang trên Mobile */}

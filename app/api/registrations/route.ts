@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
       registrationType,
       paidAmount,
       note,
+      drinkOrder,
+      drinkNote,
     } = body;
 
     if (!fullName || !phone) {
@@ -149,6 +151,18 @@ export async function POST(req: NextRequest) {
       confirmedAt: existingReg?.confirmedAt,
       paymentRef: existingReg?.paymentRef,
       note: note !== undefined ? String(note).trim() : existingReg?.note,
+      drinkOrder:
+        resolvedRegType === "shirt_only"
+          ? undefined
+          : drinkOrder !== undefined
+          ? String(drinkOrder).trim() || undefined
+          : existingReg?.drinkOrder,
+      drinkNote:
+        resolvedRegType === "shirt_only"
+          ? undefined
+          : drinkNote !== undefined
+          ? String(drinkNote).trim() || undefined
+          : existingReg?.drinkNote,
     };
 
     const updatedManifest = [
@@ -195,7 +209,7 @@ export async function PUT(req: NextRequest) {
 
     const supabase = getServerSupabase(req);
     const body = await req.json();
-    const { id, status, paidAmount, paymentRef, note, shirtSize, address, guestsCount } = body;
+    const { id, status, paidAmount, paymentRef, note, shirtSize, address, guestsCount, drinkOrder, drinkNote } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -237,6 +251,18 @@ export async function PUT(req: NextRequest) {
           ? undefined
           : target.confirmedAt,
       note: note !== undefined ? note : target.note,
+      drinkOrder:
+        target.registrationType === "shirt_only"
+          ? undefined
+          : drinkOrder !== undefined
+          ? String(drinkOrder).trim() || undefined
+          : target.drinkOrder,
+      drinkNote:
+        target.registrationType === "shirt_only"
+          ? undefined
+          : drinkNote !== undefined
+          ? String(drinkNote).trim() || undefined
+          : target.drinkNote,
     };
 
     const manifest = await loadManifestRegistrations(supabase);
