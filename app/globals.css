@@ -122,3 +122,58 @@ body {
     animation-play-state: paused;
   }
 }
+
+/* Native <dialog> modal scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(2, 6, 23, 0.92);
+}
+
+/* Stage Polaroid horizontal snap carousel */
+.stage-polaroid-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage-polaroid-track {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Stage birthday candle flicker */
+@keyframes candle-flicker {
+  0%, 100% {
+    transform: translateX(-50%) scale(1) rotate(-2deg);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateX(-50%) scale(1.12, 0.92) rotate(3deg);
+    opacity: 1;
+  }
+}
+
+.stage-candle-flame {
+  animation: candle-flicker 0.9s ease-in-out infinite;
+}
+
+@keyframes stage-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.stage-float {
+  animation: stage-float 4s ease-in-out infinite;
+}

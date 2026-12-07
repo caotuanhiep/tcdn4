@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, ImageIcon, Loader2, Users, ArrowLeft, Bot, CreditCard, HeartHandshake } from "lucide-react";
+import { CalendarCheck, Clapperboard, ImageIcon, Loader2, Users, ArrowLeft, Bot, CreditCard, HeartHandshake } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import ImagesPanel from "./ImagesPanel";
@@ -11,11 +11,13 @@ import RegistrationsPanel from "./RegistrationsPanel";
 import ZaloBotSettings from "./ZaloBotSettings";
 import PaymentSettingsPanel from "./PaymentSettingsPanel";
 import CommitteePanel from "./CommitteePanel";
+import StagePanel from "./StagePanel";
 
-type Tab = "registrations" | "users" | "zalobot" | "payment" | "committee" | "images";
+type Tab = "registrations" | "stage" | "users" | "zalobot" | "payment" | "committee" | "images";
 
 const TABS = [
   { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", icon: CalendarCheck },
+  { id: "stage" as Tab, label: "Sân khấu & Trình chiếu", icon: Clapperboard },
   { id: "users" as Tab, label: "Danh bạ cựu sinh viên", icon: Users },
   { id: "zalobot" as Tab, label: "Đấu nối Bot Zalo", icon: Bot },
   { id: "payment" as Tab, label: "Cấu hình Ngân hàng & QR", icon: CreditCard },
@@ -97,6 +99,11 @@ export default function AdminShell() {
         {visitedTabs.has("registrations") && (
           <div className={tab === "registrations" ? "block" : "hidden"}>
             <RegistrationsPanel />
+          </div>
+        )}
+        {visitedTabs.has("stage") && (
+          <div className={tab === "stage" ? "block" : "hidden"}>
+            <StagePanel />
           </div>
         )}
         {visitedTabs.has("users") && (
