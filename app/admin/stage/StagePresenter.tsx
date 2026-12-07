@@ -78,9 +78,10 @@ export default function StagePresenter({
   const [videoPlayingDuck, setVideoPlayingDuck] = useState(false);
 
   // Interactive states per section
+  const [coverModeOverride, setCoverModeOverride] = useState<Record<string, "cover" | "detail">>({});
   const [farAwayFocusIdx, setFarAwayFocusIdx] = useState<number | null>(null);
   const [revealedF1Ids, setRevealedF1Ids] = useState<Record<string, boolean>>({});
-  const [transformFilter, setTransformFilter] = useState<"most_changed" | "unchanged">("most_changed");
+  const [transformFilter, setTransformFilter] = useState<"all" | "most_changed" | "unchanged">("all");
   const [transformIdx, setTransformIdx] = useState(0);
   const [transformRevealed, setTransformRevealed] = useState<Record<string, boolean>>({});
   const [singleIdx, setSingleIdx] = useState(0);
@@ -422,10 +423,27 @@ export default function StagePresenter({
 
   // Filtered transformation pairs
   const filteredPairs = useMemo(
-    () => config.transformation.pairs.filter((p) => p.category === transformFilter),
+    () =>
+      transformFilter === "all"
+        ? config.transformation.pairs
+        : config.transformation.pairs.filter((p) => p.category === transformFilter),
     [config.transformation.pairs, transformFilter]
   );
   const currentPair = filteredPairs[Math.min(transformIdx, Math.max(0, filteredPairs.length - 1))] || null;
+
+  // Resolved cover URLs for sections 2a, 2b, 2c, 2d
+  const farAwayCoverUrl = resolveMediaUrl("cover:far_away", config.farAway.coverImageUrl || "");
+  const topF1CoverUrl = resolveMediaUrl("cover:top_f1", config.topF1.coverImageUrl || "");
+  const transformationCoverUrl = resolveMediaUrl(
+    "cover:transformation",
+    config.transformation.coverImageUrl || ""
+  );
+  const singlesCoverUrl = resolveMediaUrl("cover:singles", config.singles.coverImageUrl || "");
+
+  const isShowingCover = (key: string, coverUrl: string) => {
+    if (!coverUrl) return false;
+    return (coverModeOverride[key] || "cover") === "cover";
+  };
 
   // Sorted Top F1 winners (Rank 3, 2, 1 or highest first)
   const orderedF1 = useMemo(() => {
@@ -549,34 +567,75 @@ export default function StagePresenter({
 
           {/* 2a. TRAO GIẢI CẢM ƠN TEAM TỪ XA TRỞ VỀ */}
           {section === "award_far_away" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-br from-[#031F1D] via-[#062E2B] to-[#081A2B] px-6 py-8 md:px-12">
-              <div className="text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-300/40 bg-emerald-400/15 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-emerald-200">
-                  <Plane size={14} /> Giải thưởng 2a • Tri ân vượt đường xa
-                </span>
-                <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-5xl">
-                  {config.farAway.title}
-                </h1>
-                <p className="mx-auto mt-2 max-w-2xl text-sm text-emerald-100/85 md:text-lg">
-                  {config.farAway.subtitle}
-                </p>
+            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#061826] via-[#092133] to-[#05101A] px-6 py-7 md:px-12">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                    <Plane size={13} /> Mục 2a • Team Từ Xa Trở Về
+                  </span>
+                  {farAwayCoverUrl && (
+                    <div className="inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, far_away: "cover" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          isShowingCover("far_away", farAwayCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Ảnh bìa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, far_away: "detail" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          !isShowingCover("far_away", farAwayCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Danh sách ({config.farAway.members.length})
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {!isShowingCover("far_away", farAwayCoverUrl) && (
+                  <>
+                    <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-5xl">
+                      {config.farAway.title}
+                    </h1>
+                    <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-300 md:text-lg">
+                      {config.farAway.subtitle}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {config.farAway.members.length === 0 ? (
+              {isShowingCover("far_away", farAwayCoverUrl) ? (
+                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
+                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                    <img
+                      src={farAwayCoverUrl}
+                      alt={config.farAway.title}
+                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                    />
+                  </div>
+                </div>
+              ) : config.farAway.members.length === 0 ? (
                 <div className="my-auto text-center text-slate-300">
-                  <Plane size={48} className="mx-auto mb-3 text-emerald-300/60" />
-                  <p className="text-lg font-bold">Chưa có danh sách Team từ xa</p>
+                  <Plane size={48} className="mx-auto mb-3 text-slate-400" />
+                  <p className="text-lg font-bold">Chưa có ảnh bìa hoặc danh sách Team từ xa</p>
                   <p className="text-sm text-slate-400">
-                    Bấm nút <strong>Đồng bộ từ Danh bạ</strong> trong trang quản trị để tự động lấy các bạn từ ngoài TP.HCM & nước ngoài.
+                    Upload <strong>Ảnh bìa bảng giải</strong> hoặc thêm thành viên trong tab quản trị.
                   </p>
                 </div>
               ) : farAwayFocusIdx !== null && config.farAway.members[farAwayFocusIdx] ? (
-                // Spotlight single winner view
                 <div className="my-auto flex flex-col items-center justify-center py-4">
                   {(() => {
                     const m = config.farAway.members[farAwayFocusIdx];
                     return (
-                      <div className="relative flex w-full max-w-3xl flex-col items-center rounded-[2rem] border border-emerald-300/40 bg-white/10 p-8 text-center shadow-2xl backdrop-blur-md">
+                      <div className="relative flex w-full max-w-3xl flex-col items-center rounded-3xl border border-white/15 bg-white/8 p-8 text-center shadow-2xl backdrop-blur-md">
                         <div className="h-36 w-36 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
                           <img
                             src={m.avatarUrl || "/images/avatar-boy.png"}
@@ -584,17 +643,17 @@ export default function StagePresenter({
                             className="h-full w-full object-cover"
                           />
                         </div>
-                        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1 text-sm font-black text-slate-950 shadow">
+                        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-ueh-orange px-4 py-1 text-sm font-black text-white shadow">
                           <MapPin size={15} /> {m.highlight || "Từ phương xa trở về"}
                         </span>
                         <h2 className="mt-3 text-3xl font-black text-white md:text-5xl">
                           {m.fullName}
                         </h2>
                         {m.className && (
-                          <p className="mt-1 text-base font-bold text-emerald-200">Lớp {m.className}</p>
+                          <p className="mt-1 text-base font-bold text-sky-200">Lớp {m.className}</p>
                         )}
                         {m.note && (
-                          <p className="mt-4 max-w-xl text-base italic text-slate-100/90">
+                          <p className="mt-4 max-w-xl text-base italic text-slate-200">
                             “{m.note}”
                           </p>
                         )}
@@ -615,7 +674,7 @@ export default function StagePresenter({
                           <button
                             type="button"
                             onClick={() => setFarAwayFocusIdx(null)}
-                            className="rounded-full bg-emerald-400 px-5 py-2 text-xs font-black text-slate-950 hover:bg-emerald-300"
+                            className="rounded-full bg-white px-5 py-2 text-xs font-black text-slate-950 hover:bg-slate-100"
                           >
                             Xem tất cả ({config.farAway.members.length})
                           </button>
@@ -634,7 +693,6 @@ export default function StagePresenter({
                   })()}
                 </div>
               ) : (
-                // Grid showcase of all Far-Away Team members
                 <div className="mx-auto my-6 grid w-full max-w-6xl grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                   {config.farAway.members.map((m, idx) => (
                     <button
@@ -645,9 +703,9 @@ export default function StagePresenter({
                         stageSfx.play("fanfare");
                         triggerFireworks();
                       }}
-                      className="group flex flex-col items-center rounded-2xl border border-emerald-300/25 bg-white/8 p-4 text-center backdrop-blur-sm transition hover:-translate-y-1 hover:border-amber-300 hover:bg-white/15"
+                      className="group flex flex-col items-center rounded-2xl border border-white/15 bg-white/8 p-4 text-center backdrop-blur-sm transition hover:-translate-y-1 hover:border-amber-300 hover:bg-white/12"
                     >
-                      <div className="h-20 w-20 overflow-hidden rounded-full border-2 border-emerald-300/70 bg-slate-800 shadow-lg transition group-hover:scale-105 group-hover:border-amber-300">
+                      <div className="h-20 w-20 overflow-hidden rounded-full border-2 border-white/40 bg-slate-800 shadow-lg transition group-hover:scale-105 group-hover:border-amber-300">
                         <img
                           src={m.avatarUrl || "/images/avatar-boy.png"}
                           alt={m.fullName}
@@ -655,7 +713,7 @@ export default function StagePresenter({
                         />
                       </div>
                       <h3 className="mt-3 text-base font-black text-white">{m.fullName}</h3>
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-xs font-bold text-emerald-200">
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/12 px-2.5 py-0.5 text-xs font-bold text-amber-200">
                         <MapPin size={11} /> {m.highlight || "Đường xa"}
                       </span>
                       {m.note && (
@@ -673,9 +731,9 @@ export default function StagePresenter({
                     stageSfx.play("fanfare");
                     triggerFireworks();
                   }}
-                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-6 py-2.5 text-sm font-black text-slate-950 shadow-lg transition hover:scale-105"
+                  className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-lg transition hover:brightness-110"
                 >
-                  <Sparkles size={16} /> Bắn pháo hoa vinh danh!
+                  <Sparkles size={16} /> Bắn pháo hoa vinh danh
                 </button>
               </div>
             </section>
@@ -683,29 +741,75 @@ export default function StagePresenter({
 
           {/* 2b. TRAO GIẢI NĂNG SUẤT TẠO F1 NHẤT */}
           {section === "award_top_f1" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-br from-[#1F1503] via-[#2B1904] to-[#0A1324] px-6 py-8 md:px-12">
-              <div className="text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/15 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200">
-                  <Baby size={14} /> Giải thưởng 2b • Siêu năng suất
-                </span>
-                <h1 className="mt-3 text-3xl font-black tracking-tight text-amber-300 md:text-5xl">
-                  {config.topF1.title}
-                </h1>
-                <p className="mx-auto mt-2 max-w-2xl text-sm text-amber-100/80 md:text-lg">
-                  {config.topF1.subtitle}
-                </p>
+            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-6 py-7 md:px-12">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                    <Baby size={13} /> Mục 2b • Năng Suất Nhất TC4
+                  </span>
+                  {topF1CoverUrl && (
+                    <div className="inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, top_f1: "cover" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          isShowingCover("top_f1", topF1CoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Ảnh bìa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, top_f1: "detail" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          !isShowingCover("top_f1", topF1CoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Bóc tem giải ({orderedF1.length})
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {!isShowingCover("top_f1", topF1CoverUrl) && (
+                  <>
+                    <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-5xl">
+                      {config.topF1.title}
+                    </h1>
+                    <p className="mx-auto mt-2 max-w-2xl text-sm text-slate-300 md:text-lg">
+                      {config.topF1.subtitle}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {orderedF1.length === 0 ? (
+              {isShowingCover("top_f1", topF1CoverUrl) ? (
+                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
+                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                    <img
+                      src={topF1CoverUrl}
+                      alt={config.topF1.title}
+                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                    />
+                  </div>
+                </div>
+              ) : orderedF1.length === 0 ? (
                 <div className="my-auto text-center text-slate-300">
-                  <Trophy size={50} className="mx-auto mb-3 text-amber-400/60" />
-                  <p className="text-lg font-bold">Chưa có bảng vàng Top F1</p>
+                  <Trophy size={50} className="mx-auto mb-3 text-amber-400/70" />
+                  <p className="text-lg font-bold">Chưa có ảnh bìa hoặc hạng giải Top F1</p>
                   <p className="text-sm text-slate-400">
-                    Bấm <strong>Đồng bộ Top F1 từ Danh bạ</strong> trong tab quản trị để tự xếp hạng theo số con (F1).
+                    Upload <strong>Ảnh bìa bảng giải</strong> hoặc nhập thủ công danh sách Top F1 trong quản trị.
                   </p>
                 </div>
               ) : (
-                <div className="mx-auto my-6 grid w-full max-w-5xl grid-cols-1 gap-5 md:grid-cols-3">
+                <div
+                  className={`mx-auto my-6 grid w-full max-w-5xl grid-cols-1 gap-5 ${
+                    orderedF1.length === 2 ? "md:grid-cols-2 max-w-3xl" : "md:grid-cols-3"
+                  }`}
+                >
                   {orderedF1.map((w, idx) => {
                     const rank = w.rank || idx + 1;
                     const isRevealed = Boolean(revealedF1Ids[w.id]);
@@ -713,15 +817,15 @@ export default function StagePresenter({
                     return (
                       <div
                         key={w.id}
-                        className={`relative flex flex-col items-center justify-between rounded-[2rem] border p-6 text-center transition-all duration-500 ${
+                        className={`relative flex flex-col items-center justify-between rounded-3xl border p-6 text-center transition-all duration-500 ${
                           isFirst
-                            ? "border-amber-300 bg-gradient-to-b from-amber-500/25 to-slate-900/80 shadow-[0_0_50px_rgba(245,168,0,0.28)] md:-translate-y-3"
-                            : "border-white/15 bg-white/8"
+                            ? "border-amber-400/60 bg-white/10 shadow-[0_0_50px_rgba(245,168,0,0.18)]"
+                            : "border-white/15 bg-white/6"
                         }`}
                       >
                         <div className="flex items-center gap-2">
                           <Trophy
-                            size={isFirst ? 28 : 22}
+                            size={isFirst ? 26 : 20}
                             className={
                               rank === 1
                                 ? "text-amber-300"
@@ -730,7 +834,7 @@ export default function StagePresenter({
                                 : "text-orange-300"
                             }
                           />
-                          <span className="text-lg font-black uppercase tracking-wider text-amber-200">
+                          <span className="text-base font-black uppercase tracking-wider text-amber-200">
                             HẠNG {rank}
                           </span>
                         </div>
@@ -746,19 +850,19 @@ export default function StagePresenter({
                             </div>
                             <h2 className="mt-4 text-2xl font-black text-white">{w.fullName}</h2>
                             {w.className && (
-                              <p className="text-xs font-bold text-amber-200/80">Lớp {w.className}</p>
+                              <p className="text-xs font-bold text-slate-300">Lớp {w.className}</p>
                             )}
-                            <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1 text-base font-black text-slate-950 shadow">
-                              <Baby size={16} /> {w.highlight || `${w.metricValue || 0} bé F1`}
+                            <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-ueh-orange px-4 py-1 text-sm font-black text-white shadow">
+                              <Baby size={15} /> {w.highlight || `${w.metricValue || 0} bé F1`}
                             </span>
-                            {w.note && <p className="mt-2 text-xs italic text-slate-200">{w.note}</p>}
+                            {w.note && <p className="mt-2 text-xs italic text-slate-300">{w.note}</p>}
                           </div>
                         ) : (
                           <div className="my-8 flex flex-col items-center">
-                            <div className="flex h-28 w-28 items-center justify-center rounded-full border-2 border-dashed border-amber-300/50 bg-slate-950/60 text-4xl font-black text-amber-300">
+                            <div className="flex h-28 w-28 items-center justify-center rounded-full border-2 border-dashed border-white/30 bg-slate-950/60 text-4xl font-black text-amber-300">
                               ?
                             </div>
-                            <p className="mt-4 text-sm font-bold text-amber-100/75">
+                            <p className="mt-4 text-sm font-bold text-slate-300">
                               Đang niêm phong bí mật...
                             </p>
                           </div>
@@ -781,10 +885,10 @@ export default function StagePresenter({
                           className={`w-full rounded-xl py-2.5 text-sm font-black transition ${
                             isRevealed
                               ? "bg-white/10 text-slate-200 hover:bg-white/20"
-                              : "bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-lg hover:brightness-110"
+                              : "bg-ueh-orange text-white shadow-lg hover:brightness-110"
                           }`}
                         >
-                          {isRevealed ? "Ẩn lại" : `🥁 Bóc tem Hạng ${rank}!`}
+                          {isRevealed ? "Ẩn lại" : `🥁 Bóc tem Hạng ${rank}`}
                         </button>
                       </div>
                     );
@@ -793,89 +897,169 @@ export default function StagePresenter({
               )}
 
               <div className="flex justify-center gap-3 pb-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const all: Record<string, boolean> = {};
-                    orderedF1.forEach((w) => {
-                      all[w.id] = true;
-                    });
-                    setRevealedF1Ids(all);
-                    stageSfx.play("fanfare");
-                    triggerFireworks();
-                  }}
-                  className="rounded-full bg-white/15 px-5 py-2 text-xs font-bold hover:bg-white/25"
-                >
-                  Lật tất cả
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRevealedF1Ids({})}
-                  className="rounded-full bg-white/10 px-5 py-2 text-xs font-bold hover:bg-white/20"
-                >
-                  Đóng niêm phong lại
-                </button>
+                {isShowingCover("top_f1", topF1CoverUrl) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stageSfx.play("fanfare");
+                      triggerFireworks();
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-lg hover:brightness-110"
+                  >
+                    <Sparkles size={16} /> Bắn pháo hoa trao giải
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const all: Record<string, boolean> = {};
+                        orderedF1.forEach((w) => {
+                          all[w.id] = true;
+                        });
+                        setRevealedF1Ids(all);
+                        stageSfx.play("fanfare");
+                        triggerFireworks();
+                      }}
+                      className="rounded-full bg-white/15 px-5 py-2 text-xs font-bold hover:bg-white/25"
+                    >
+                      Lật tất cả
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRevealedF1Ids({})}
+                      className="rounded-full bg-white/10 px-5 py-2 text-xs font-bold hover:bg-white/20"
+                    >
+                      Đóng niêm phong lại
+                    </button>
+                  </>
+                )}
               </div>
             </section>
           )}
 
           {/* 2c. NGƯỜI THAY ĐỔI NHIỀU NHẤT VS KHÔNG THAY ĐỔI GÌ */}
           {section === "award_transformation" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-br from-[#1B0930] via-[#1E103C] to-[#0B172A] px-6 py-7 md:px-12">
+            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-6 py-7 md:px-12">
               <div className="flex flex-col items-center text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-violet-300/40 bg-violet-400/15 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-violet-200">
-                  <Award size={14} /> Giải thưởng 2c • 15 Năm Nhìn Lại
-                </span>
-                <h1 className="mt-2 text-2xl font-black tracking-tight text-white md:text-4xl">
-                  {config.transformation.title}
-                </h1>
-
-                {/* Dual Category Toggle */}
-                <div className="mt-4 inline-flex rounded-full border border-white/15 bg-slate-950/50 p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTransformFilter("most_changed");
-                      setTransformIdx(0);
-                    }}
-                    className={`rounded-full px-5 py-1.5 text-xs font-black transition md:text-sm ${
-                      transformFilter === "most_changed"
-                        ? "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow"
-                        : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    🦋 Thay Đổi Nhiều Nhất
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTransformFilter("unchanged");
-                      setTransformIdx(0);
-                    }}
-                    className={`rounded-full px-5 py-1.5 text-xs font-black transition md:text-sm ${
-                      transformFilter === "unchanged"
-                        ? "bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow"
-                        : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    🧊 Không Thay Đổi Gì
-                  </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                    <Award size={13} /> Mục 2c • Thay Đổi Nhiều Nhất & Không Đổi
+                  </span>
+                  {transformationCoverUrl && (
+                    <div className="inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCoverModeOverride((p) => ({ ...p, transformation: "cover" }))
+                        }
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          isShowingCover("transformation", transformationCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Ảnh bìa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCoverModeOverride((p) => ({ ...p, transformation: "detail" }))
+                        }
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          !isShowingCover("transformation", transformationCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Lật ảnh Before / After ({config.transformation.pairs.length})
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {!isShowingCover("transformation", transformationCoverUrl) && (
+                  <>
+                    <h1 className="mt-2 text-2xl font-black tracking-tight text-white md:text-4xl">
+                      {config.transformation.title}
+                    </h1>
+                    <div className="mt-3 inline-flex rounded-full border border-white/15 bg-slate-950/60 p-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransformFilter("all");
+                          setTransformIdx(0);
+                        }}
+                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                          transformFilter === "all"
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Tất cả ({config.transformation.pairs.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransformFilter("most_changed");
+                          setTransformIdx(0);
+                        }}
+                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                          transformFilter === "most_changed"
+                            ? "bg-ueh-orange text-white"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Thay đổi rõ rệt
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTransformFilter("unchanged");
+                          setTransformIdx(0);
+                        }}
+                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                          transformFilter === "unchanged"
+                            ? "bg-ueh text-white"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Không thay đổi
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {!currentPair ? (
+              {isShowingCover("transformation", transformationCoverUrl) ? (
+                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
+                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                    <img
+                      src={transformationCoverUrl}
+                      alt={config.transformation.title}
+                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                    />
+                  </div>
+                </div>
+              ) : !currentPair ? (
                 <div className="my-auto text-center text-slate-300">
                   <p className="text-lg font-bold">Chưa có ứng viên ở hạng mục này</p>
                 </div>
               ) : (
                 <div className="mx-auto my-4 flex w-full max-w-5xl flex-col items-center">
+                  <span className="mb-3 rounded-full border border-white/15 bg-white/10 px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                    {currentPair.category === "most_changed"
+                      ? "Hạng mục: Thay đổi rõ rệt"
+                      : "Hạng mục: Không thay đổi sau 15 năm"}
+                  </span>
+
                   <div className="grid w-full grid-cols-1 gap-5 md:grid-cols-2">
                     {/* BEFORE 2011 */}
-                    <div className="flex flex-col overflow-hidden rounded-3xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-                      <span className="mb-2 inline-flex self-start rounded-full bg-amber-400/20 px-3 py-1 text-xs font-black uppercase tracking-wider text-amber-300">
+                    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/8 p-4 backdrop-blur-sm">
+                      <span className="mb-2 inline-flex self-start rounded-full bg-white/12 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-200">
                         {currentPair.beforeLabel || "2011 • Ngày ấy"}
                       </span>
-                      <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900">
+                      <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-900">
                         <img
                           src={resolveMediaUrl(
                             `transform:before:${currentPair.id}`,
@@ -887,12 +1071,12 @@ export default function StagePresenter({
                       </div>
                     </div>
 
-                    {/* AFTER 2026 (with dramatic reveal cover!) */}
-                    <div className="flex flex-col overflow-hidden rounded-3xl border border-violet-300/35 bg-white/10 p-4 backdrop-blur-sm">
-                      <span className="mb-2 inline-flex self-start rounded-full bg-violet-400/25 px-3 py-1 text-xs font-black uppercase tracking-wider text-violet-200">
+                    {/* AFTER 2026 */}
+                    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/20 bg-white/8 p-4 backdrop-blur-sm">
+                      <span className="mb-2 inline-flex self-start rounded-full bg-ueh-orange/25 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-200">
                         {currentPair.afterLabel || "2026 • Bây giờ"}
                       </span>
-                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900">
+                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-900">
                         {transformRevealed[currentPair.id] ? (
                           <img
                             src={resolveMediaUrl(
@@ -903,10 +1087,10 @@ export default function StagePresenter({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-violet-950 to-slate-950 p-6 text-center">
-                            <Sparkles size={44} className="text-amber-300" />
-                            <p className="text-base font-bold text-violet-100">
-                              Đoán xem ai đây sau 15 năm?!
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center">
+                            <Sparkles size={40} className="text-amber-300" />
+                            <p className="text-base font-bold text-slate-200">
+                              Đoán xem ai đây sau 15 năm?
                             </p>
                             <button
                               type="button"
@@ -918,9 +1102,9 @@ export default function StagePresenter({
                                   triggerFireworks();
                                 }, 1200);
                               }}
-                              className="rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-6 py-2.5 text-sm font-black text-slate-950 shadow-xl transition hover:scale-105"
+                              className="rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-xl transition hover:brightness-110"
                             >
-                              🥁 Lật ảnh 2026 ngay!
+                              🥁 Lật ảnh 2026
                             </button>
                           </div>
                         )}
@@ -936,7 +1120,7 @@ export default function StagePresenter({
                         : ""}
                     </h2>
                     {currentPair.funCaption && (
-                      <p className="mt-1 text-sm italic text-violet-200 md:text-base">
+                      <p className="mt-1 text-sm italic text-slate-300 md:text-base">
                         “{currentPair.funCaption}”
                       </p>
                     )}
@@ -968,31 +1152,86 @@ export default function StagePresenter({
                 </div>
               )}
 
-              <div className="h-2" />
+              <div className="flex justify-center pb-2">
+                {isShowingCover("transformation", transformationCoverUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stageSfx.play("fanfare");
+                      triggerFireworks();
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-lg hover:brightness-110"
+                  >
+                    <Sparkles size={16} /> Bắn pháo hoa vinh danh
+                  </button>
+                )}
+              </div>
             </section>
           )}
 
           {/* 2d. GIỚI THIỆU TEAM ĐỘC THÂN VUI TÍNH TC4 */}
           {section === "team_singles" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-br from-[#2B081F] via-[#1C0B2E] to-[#0B172A] px-6 py-8 md:px-12">
-              <div className="text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-pink-300/40 bg-pink-500/20 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-pink-200">
-                  <Heart size={14} className="fill-pink-400 text-pink-400" /> Mục 2d • Cực phẩm TC4
-                </span>
-                <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-5xl">
-                  {config.singles.title}
-                </h1>
-                <p className="mx-auto mt-1.5 max-w-2xl text-sm text-pink-100/85 md:text-lg">
-                  {config.singles.subtitle}
-                </p>
+            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-6 py-7 md:px-12">
+              <div className="flex flex-col items-center text-center">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                    <Heart size={13} /> Mục 2d • Team Độc Thân TC4
+                  </span>
+                  {singlesCoverUrl && (
+                    <div className="inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, singles: "cover" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          isShowingCover("singles", singlesCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Ảnh bìa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCoverModeOverride((p) => ({ ...p, singles: "detail" }))}
+                        className={`rounded-full px-3 py-1 font-bold transition ${
+                          !isShowingCover("singles", singlesCoverUrl)
+                            ? "bg-white text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Hồ sơ từng bạn ({config.singles.members.length})
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {!isShowingCover("singles", singlesCoverUrl) && (
+                  <>
+                    <h1 className="mt-3 text-3xl font-black tracking-tight text-white md:text-5xl">
+                      {config.singles.title}
+                    </h1>
+                    <p className="mx-auto mt-1.5 max-w-2xl text-sm text-slate-300 md:text-lg">
+                      {config.singles.subtitle}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {config.singles.members.length === 0 ? (
+              {isShowingCover("singles", singlesCoverUrl) ? (
+                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
+                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                    <img
+                      src={singlesCoverUrl}
+                      alt={config.singles.title}
+                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                    />
+                  </div>
+                </div>
+              ) : config.singles.members.length === 0 ? (
                 <div className="my-auto text-center text-slate-300">
-                  <Heart size={48} className="mx-auto mb-3 text-pink-400/60" />
-                  <p className="text-lg font-bold">Chưa có danh sách Team Độc thân</p>
+                  <Heart size={48} className="mx-auto mb-3 text-slate-400" />
+                  <p className="text-lg font-bold">Chưa có ảnh bìa hoặc danh sách Team Độc thân</p>
                   <p className="text-sm text-slate-400">
-                    Bấm <strong>Đồng bộ từ Danh bạ</strong> trong quản trị để chọn lọc các thành viên vui tính lên sóng.
+                    Upload <strong>Ảnh bìa Team độc thân</strong> hoặc đồng bộ danh sách trong tab quản trị.
                   </p>
                 </div>
               ) : (
@@ -1001,29 +1240,29 @@ export default function StagePresenter({
                     const safeI = singleIdx % config.singles.members.length;
                     const member = config.singles.members[safeI];
                     return (
-                      <div className="relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-[2.25rem] border border-pink-300/35 bg-white/10 p-7 shadow-2xl backdrop-blur-md md:flex-row md:p-10">
+                      <div className="relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border border-white/15 bg-white/8 p-7 shadow-2xl backdrop-blur-md md:flex-row md:p-10">
                         <div className="relative shrink-0">
-                          <div className="h-44 w-44 overflow-hidden rounded-3xl border-4 border-pink-400/80 bg-slate-900 shadow-2xl md:h-56 md:w-56">
+                          <div className="h-44 w-44 overflow-hidden rounded-2xl border-4 border-white/30 bg-slate-900 shadow-2xl md:h-56 md:w-56">
                             <img
                               src={member.avatarUrl || "/images/avatar-girl.png"}
                               alt={member.fullName}
                               className="h-full w-full object-cover"
                             />
                           </div>
-                          <span className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-1 text-xs font-black text-white shadow-lg">
-                            ✨ Độc thân sáng giá #{safeI + 1}
+                          <span className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-ueh-orange px-4 py-1 text-xs font-black text-white shadow-lg">
+                            Độc thân sáng giá #{safeI + 1}
                           </span>
                         </div>
 
                         <div className="flex-1 text-center md:text-left">
                           <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
                             {member.className && (
-                              <span className="rounded-full bg-white/15 px-3 py-0.5 text-xs font-bold text-pink-200">
+                              <span className="rounded-full bg-white/12 px-3 py-0.5 text-xs font-bold text-slate-200">
                                 Lớp {member.className}
                               </span>
                             )}
                             {member.location && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-0.5 text-xs font-bold text-amber-200">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-white/12 px-3 py-0.5 text-xs font-bold text-amber-200">
                                 <MapPin size={12} /> {member.location}
                               </span>
                             )}
@@ -1032,11 +1271,11 @@ export default function StagePresenter({
                             {member.fullName}
                           </h2>
                           {member.jobInfo && (
-                            <p className="mt-2 text-base font-semibold text-pink-100/90">
+                            <p className="mt-2 text-base font-semibold text-slate-200">
                               {member.jobInfo}
                             </p>
                           )}
-                          <p className="mt-4 rounded-2xl border border-pink-300/25 bg-slate-950/40 px-4 py-3 text-base italic text-amber-200 md:text-xl">
+                          <p className="mt-4 rounded-2xl border border-white/15 bg-slate-950/50 px-4 py-3 text-base italic text-amber-200 md:text-xl">
                             “{member.slogan || "Vui tính, nhiệt tình, ưu tiên người cùng tần số TCDN4!"}”
                           </p>
                         </div>
@@ -1060,7 +1299,7 @@ export default function StagePresenter({
                       type="button"
                       onClick={() => setSingleAutoPlay((p) => !p)}
                       className={`rounded-full px-4 py-2 text-xs font-black ${
-                        singleAutoPlay ? "bg-pink-500 text-white" : "bg-white/15 text-slate-200"
+                        singleAutoPlay ? "bg-ueh-orange text-white" : "bg-white/15 text-slate-200"
                       }`}
                     >
                       {singleAutoPlay ? "Đang tự chuyển" : "Tạm dừng"}
@@ -1078,7 +1317,20 @@ export default function StagePresenter({
                 </div>
               )}
 
-              <div className="h-2" />
+              <div className="flex justify-center pb-2">
+                {isShowingCover("singles", singlesCoverUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stageSfx.play("applause");
+                      triggerFireworks();
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-lg hover:brightness-110"
+                  >
+                    <Sparkles size={16} /> Bắn pháo hoa cổ vũ
+                  </button>
+                )}
+              </div>
             </section>
           )}
 
@@ -1637,7 +1889,7 @@ export default function StagePresenter({
                 </div>
               </div>
 
-              {/* Row 2: One-Click Section Switcher Pills */}
+              {/* Row 2: One-Click Section Switcher Pills (clean monochrome executive style) */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                 {STAGE_SECTIONS.map((s) => {
                   const active = s.id === section;
@@ -1646,13 +1898,15 @@ export default function StagePresenter({
                       key={s.id}
                       type="button"
                       onClick={() => setSection(s.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold transition ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold transition ${
                         active
-                          ? `bg-gradient-to-r ${s.accent} text-white shadow`
+                          ? "bg-white text-slate-950 shadow-xs"
                           : "bg-white/8 text-slate-300 hover:bg-white/15 hover:text-white"
                       }`}
                     >
-                      <span className="opacity-80">{s.code}.</span>
+                      <span className={active ? "text-ueh-orange font-black" : "text-slate-400"}>
+                        {s.code}.
+                      </span>
                       <span>{s.shortLabel}</span>
                     </button>
                   );

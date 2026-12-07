@@ -179,7 +179,7 @@ export default function AudioTrimEditor({
       : 100;
 
   return (
-    <div className="mt-3.5 space-y-3 rounded-xl border border-sky-200/80 bg-white/90 p-3.5">
+    <div className="mt-3.5 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-black text-ueh">
           <Scissors size={13} className="text-ueh-orange" />

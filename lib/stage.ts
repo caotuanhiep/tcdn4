@@ -124,6 +124,7 @@ export interface StageConfig {
   farAway: {
     title: string;
     subtitle: string;
+    coverImageUrl: string;
     members: AwardNominee[];
   };
 
@@ -131,6 +132,7 @@ export interface StageConfig {
   topF1: {
     title: string;
     subtitle: string;
+    coverImageUrl: string;
     winners: AwardNominee[];
   };
 
@@ -138,6 +140,7 @@ export interface StageConfig {
   transformation: {
     title: string;
     subtitle: string;
+    coverImageUrl: string;
     pairs: TransformationPair[];
   };
 
@@ -145,6 +148,7 @@ export interface StageConfig {
   singles: {
     title: string;
     subtitle: string;
+    coverImageUrl: string;
     members: SingleMemberCard[];
   };
 
@@ -347,46 +351,80 @@ export function createDefaultStageConfig(): StageConfig {
       description: "Gắn link video hoặc nạp trực tiếp file .mp4 từ ổ cứng laptop để phát toàn màn hình không độ trễ.",
     },
     farAway: {
-      title: "TRI ÂN TEAM TỪ XA TRỞ VỀ",
+      title: "XIN CẢM ƠN TEAM VƯỢT NGÀN DẶM VỀ HỌP LỚP",
       subtitle: "Cảm ơn những chuyến bay & chặng đường dài để có mặt trọn vẹn cùng TCDN4",
+      coverImageUrl: "",
       members: [],
     },
     topF1: {
-      title: "GIẢI THƯỞNG NĂNG SUẤT TẠO F1 NHẤT",
+      title: "GIẢI THƯỞNG NĂNG SUẤT NHẤT TC4",
       subtitle: "Vinh danh những gia đình đông vui & đóng góp tích cực nhất cho thế hệ F1 TCDN4",
-      winners: [],
+      coverImageUrl: "",
+      winners: [
+        {
+          id: "f1-default-1",
+          fullName: "Tùng TC12",
+          className: "TC12",
+          rank: 1,
+          metricValue: 4,
+          highlight: "4 F1 (boys) được ghi nhận chính thức",
+          note: "",
+        },
+        {
+          id: "f1-default-2",
+          fullName: "Khoa TC12",
+          className: "TC12",
+          rank: 2,
+          metricValue: 3,
+          highlight: "3 F1 (boys) và còn có thể tăng tiếp...",
+          note: "",
+        },
+      ],
     },
     transformation: {
-      title: "DẬY THÌ THÀNH CÔNG vs BỊ THỜI GIAN BỎ QUÊN",
-      subtitle: "Giải thưởng Người thay đổi nhiều nhất & Người không thay đổi gì sau 15 năm",
+      title: "THAY ĐỔI NHIỀU NHẤT, ÍT NHẤT",
+      subtitle: "2 gương mặt thay đổi rõ rệt & 1 gương mặt không thay đổi sau 15 năm",
+      coverImageUrl: "",
       pairs: [
         {
           id: "pair-1",
           category: "most_changed",
-          fullName: "Ứng viên Thay đổi nhiều nhất #1",
+          fullName: "Người thay đổi rõ rệt #1",
           className: "TC10",
           beforeImageUrl: "/images/avatar-boy.png",
-          beforeLabel: "2011 • Sinh viên năm cuối",
+          beforeLabel: "2011 • Sinh viên K33",
           afterImageUrl: "/images/avatar-boy.png",
           afterLabel: "2026 • Sau 15 năm",
-          funCaption: "Nhìn ảnh cũ tưởng ai, nhìn ảnh mới trầm trồ không nhận ra!",
+          funCaption: "Thay đổi ngoạn mục nhất sau 15 năm!",
         },
         {
           id: "pair-2",
-          category: "unchanged",
-          fullName: "Ứng viên Không đổi theo thời gian #1",
+          category: "most_changed",
+          fullName: "Người thay đổi rõ rệt #2",
           className: "TC11",
-          beforeImageUrl: "/images/avatar-girl.png",
+          beforeImageUrl: "/images/avatar-boy.png",
+          beforeLabel: "2011 • Sinh viên K33",
+          afterImageUrl: "/images/avatar-boy.png",
+          afterLabel: "2026 • Sau 15 năm",
+          funCaption: "Nhìn ảnh xưa tưởng ai, nhìn ảnh nay trầm trồ!",
+        },
+        {
+          id: "pair-3",
+          category: "unchanged",
+          fullName: "Người không thay đổi #1",
+          className: "TC12",
+          beforeImageUrl: "/images/avatar-boy.png",
           beforeLabel: "2011 • Thanh xuân K33",
-          afterImageUrl: "/images/avatar-girl.png",
+          afterImageUrl: "/images/avatar-boy.png",
           afterLabel: "2026 • 15 năm vẫn y nguyên",
-          funCaption: "Bí kíp trẻ mãi không già — thời gian quên ghé thăm!",
+          funCaption: "Thời gian quên ghé thăm — 15 năm y như ngày ra trường!",
         },
       ],
     },
     singles: {
-      title: "TEAM ĐỘC THÂN VUI TÍNH TC4",
-      subtitle: "Độc thân sáng giá — vui tính, tự do và luôn sẵn sàng cháy hết mình!",
+      title: "TEAM CÒN ZIN — ĐỘC THÂN YÊU ĐỜI",
+      subtitle: "Độc thân sáng giá — vui tính, tự do và luôn cháy hết mình cùng TCDN4!",
+      coverImageUrl: "",
       members: [],
     },
     birthdayDec: {

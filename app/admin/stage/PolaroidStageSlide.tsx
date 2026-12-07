@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Camera,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Film,
   Pause,
   Play,
-  Sparkles,
-  Film,
-  Camera,
-  Clock,
+  SkipForward,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import type { PolaroidFrame, StageConfig } from "@/lib/stage";
+import { extractYouTubeId, type PolaroidFrame, type StageConfig } from "@/lib/stage";
 
 interface PolaroidStageSlideProps {
   lecture: StageConfig["lecture"];
@@ -31,7 +33,7 @@ export default function PolaroidStageSlide({
   onVideoPlayStateChange,
 }: PolaroidStageSlideProps) {
   const slides: SlideItem[] = useMemo(() => {
-    const list: SlideItem[] = [
+    return [
       { kind: "banner", id: "welcome-banner", milestone: "Chào mừng" },
       ...lecture.frames.map((frame, idx) => ({
         kind: "polaroid" as const,
@@ -40,19 +42,20 @@ export default function PolaroidStageSlide({
         orderIndex: idx,
       })),
     ];
-    return list;
   }, [lecture.frames]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(lecture.autoSlideEnabled ?? true);
   const [intervalSec, setIntervalSec] = useState(Math.max(3, lecture.slideIntervalSec || 6));
   const [activeVideoPlaying, setActiveVideoPlaying] = useState(false);
+  const [videoMutedNotice, setVideoMutedNotice] = useState(false);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
   const totalSlides = slides.length;
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, totalSlides - 1));
+  const currentSlide = slides[safeActiveIndex];
 
   const scrollToSlide = useCallback(
     (nextIndex: number) => {
@@ -69,49 +72,62 @@ export default function PolaroidStageSlide({
     [totalSlides]
   );
 
-  // Sync video playback when switching active slide
+  // Sync video playback when switching active slide (auto-play video -> auto-duck music -> auto-advance on end)
   useEffect(() => {
-    let anyPlaying = false;
+    let isCurrentVideo = false;
+    setVideoMutedNotice(false);
+
     slides.forEach((s, idx) => {
       if (s.kind !== "polaroid" || s.frame.mediaType !== "video") return;
       const vid = videoRefs.current[s.frame.id];
-      if (!vid) return;
-      if (idx === safeActiveIndex) {
-        vid.currentTime = 0;
-        const playPromise = vid.play();
-        anyPlaying = true;
-        if (playPromise) {
-          playPromise.catch(() => {
-            // Autoplay with audio might be blocked if not muted; retry muted
-            vid.muted = true;
-            void vid.play().catch(() => {});
-          });
+      const mediaUrl = resolveMediaUrl(`lecture:frame:${s.frame.id}`, s.frame.mediaUrl);
+      const isYt = Boolean(extractYouTubeId(mediaUrl));
+
+      if (idx === safeActiveIndex && (vid || isYt)) {
+        isCurrentVideo = true;
+        if (vid) {
+          vid.currentTime = 0;
+          vid.muted = false;
+          const playPromise = vid.play();
+          if (playPromise) {
+            playPromise.catch(() => {
+              // If browser blocks unmuted autoplay, start muted and offer 1-click unmute button
+              vid.muted = true;
+              setVideoMutedNotice(true);
+              void vid.play().catch(() => {});
+            });
+          }
         }
-      } else {
+      } else if (vid) {
         vid.pause();
       }
     });
-    setActiveVideoPlaying(anyPlaying);
-    onVideoPlayStateChange(anyPlaying);
-  }, [safeActiveIndex, slides, onVideoPlayStateChange]);
 
-  // Clean up video playing state on unmount
+    setActiveVideoPlaying(isCurrentVideo);
+    onVideoPlayStateChange(isCurrentVideo);
+  }, [safeActiveIndex, slides, resolveMediaUrl, onVideoPlayStateChange]);
+
   useEffect(() => {
     return () => {
       onVideoPlayStateChange(false);
     };
   }, [onVideoPlayStateChange]);
 
-  // Auto-advance timer (skips when current slide is a video, because video's onEnded advances it)
+  // Auto-advance timer: slides automatically through Banner -> Images -> waits for Video to finish -> next Images!
   useEffect(() => {
     if (!autoPlay || totalSlides <= 1) return;
-    const current = slides[safeActiveIndex];
-    if (current?.kind === "polaroid" && current.frame.mediaType === "video" && activeVideoPlaying) {
+    if (
+      currentSlide?.kind === "polaroid" &&
+      currentSlide.frame.mediaType === "video" &&
+      activeVideoPlaying
+    ) {
+      // Wait for the video's onEnded handler to advance cleanly
       return;
     }
+
     const waitMs =
-      current?.kind === "polaroid" && current.frame.durationSec
-        ? Math.max(3, current.frame.durationSec) * 1000
+      currentSlide?.kind === "polaroid" && currentSlide.frame.durationSec
+        ? Math.max(3, currentSlide.frame.durationSec) * 1000
         : intervalSec * 1000;
 
     const timer = setTimeout(() => {
@@ -119,9 +135,9 @@ export default function PolaroidStageSlide({
     }, waitMs);
 
     return () => clearTimeout(timer);
-  }, [autoPlay, totalSlides, slides, safeActiveIndex, intervalSec, activeVideoPlaying, scrollToSlide]);
+  }, [autoPlay, totalSlides, currentSlide, safeActiveIndex, intervalSec, activeVideoPlaying, scrollToSlide]);
 
-  // Keyboard arrow navigation
+  // Keyboard navigation
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -140,63 +156,102 @@ export default function PolaroidStageSlide({
     return () => window.removeEventListener("keydown", onKey);
   }, [safeActiveIndex, scrollToSlide]);
 
-  const bannerUrl = resolveMediaUrl("lecture:banner", lecture.bannerImageUrl || "/images/ueh-group.jpg");
+  const bannerUrl = resolveMediaUrl(
+    "lecture:banner",
+    lecture.bannerImageUrl || "/images/ueh-group.jpg"
+  );
+
+  const activeHeadline =
+    currentSlide?.kind === "banner"
+      ? lecture.bannerTitle
+      : currentSlide?.kind === "polaroid"
+      ? currentSlide.frame.milestone || `Ký ức #${currentSlide.orderIndex + 1}`
+      : eventTitle;
+
+  const activeSubline =
+    currentSlide?.kind === "banner"
+      ? lecture.bannerSubtitle
+      : currentSlide?.kind === "polaroid"
+      ? currentSlide.frame.caption || "Khoảnh khắc đáng nhớ của TCDN4 K33 UEH"
+      : "";
 
   return (
     <section
-      className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-br from-[#071B2C] via-[#0B2A44] to-[#1D172B] px-4 py-5 text-white md:px-8 md:py-6"
+      className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FAF9F5] via-[#F4F1EA] to-[#EAE6DC] px-5 py-5 text-slate-900 md:px-10 md:py-7"
       aria-roledescription="carousel"
       aria-label="Trình chiếu Polaroid 15 năm tại giảng đường"
     >
-      {/* Decorative warm fairy lights along top string */}
-      <div
+      {/* Subtle curved dashed clothesline SVG sweeping behind hanging Polaroids (inspired by reference) */}
+      <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-24 opacity-60"
-        style={{
-          background:
-            "radial-gradient(circle at 12% 20%, rgba(245,168,0,0.45) 0%, transparent 18%), radial-gradient(circle at 34% 12%, rgba(251,191,36,0.4) 0%, transparent 16%), radial-gradient(circle at 58% 18%, rgba(232,119,34,0.38) 0%, transparent 18%), radial-gradient(circle at 82% 14%, rgba(253,224,71,0.4) 0%, transparent 16%)",
-        }}
-      />
+        viewBox="0 0 1440 240"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-x-0 top-[21%] z-0 h-44 w-full opacity-65"
+      >
+        <path
+          d="M -20 135 Q 420 215 860 110 T 1460 32"
+          fill="none"
+          stroke="#475569"
+          strokeWidth="2.5"
+          strokeDasharray="7 9"
+          strokeLinecap="round"
+        />
+      </svg>
 
-      {/* Top Header Strip */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Top Editorial Header (clean UEH typography — high legibility on lecture projector) */}
+      <div className="relative z-10 flex flex-wrap items-start justify-between gap-4 pr-20">
+        <div className="flex items-start gap-3.5">
           <img
-            src="/images/logo-tcdn4-transparent.png"
+            src="/images/logo-tcdn4.png"
             alt="Logo TCDN4"
-            className="h-10 w-10 rounded-full bg-white/10 p-1 object-contain ring-1 ring-amber-300/40"
+            className="mt-0.5 h-11 w-11 rounded-xl bg-white p-1 object-contain shadow-xs ring-1 ring-slate-200/90"
           />
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-amber-300">
-              {eventTitle} • GIẢNG ĐƯỜNG
-            </p>
-            <h2 className="text-base font-black tracking-tight text-white md:text-lg">
-              {slides[safeActiveIndex]?.kind === "banner"
-                ? lecture.bannerTitle
-                : slides[safeActiveIndex]?.kind === "polaroid"
-                ? slides[safeActiveIndex].frame.milestone || "Ký ức 15 năm TCDN4"
-                : ""}
-            </h2>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-[0.2em] text-ueh">
+                {eventTitle}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">
+                {currentSlide?.kind === "polaroid" && currentSlide.frame.mediaType === "video" ? (
+                  <>
+                    <Film size={11} className="text-ueh" /> Video kỷ niệm
+                  </>
+                ) : (
+                  <>
+                    <Camera size={11} className="text-ueh-orange" /> Ảnh Polaroid
+                  </>
+                )}
+              </span>
+            </div>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-ueh md:text-3xl">
+              {activeHeadline}
+            </h1>
+            {activeSubline && (
+              <p className="mt-0.5 max-w-2xl text-sm font-medium text-slate-600 md:text-base">
+                {activeSubline}
+              </p>
+            )}
           </div>
         </div>
 
-        {/* Auto-slide & speed controls */}
-        <div className="flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/45 px-3 py-1.5 backdrop-blur-md">
+        {/* Clean Minimalist Auto-Run Controls */}
+        <div className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1.5 shadow-xs backdrop-blur-md">
           <button
             type="button"
             onClick={() => setAutoPlay((p) => !p)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition ${
               autoPlay
-                ? "bg-amber-400 text-slate-950"
-                : "bg-white/10 text-white hover:bg-white/20"
+                ? "bg-ueh text-white"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
             {autoPlay ? <Pause size={13} /> : <Play size={13} />}
-            <span>{autoPlay ? "Đang tự trượt" : "Tạm dừng"}</span>
+            <span>{autoPlay ? "Đang chạy tự động" : "Tạm dừng"}</span>
           </button>
 
-          <div className="hidden items-center gap-1 text-[11px] text-slate-300 sm:flex">
-            <Clock size={12} className="text-amber-300" />
+          <div className="hidden items-center gap-1 border-l border-slate-200 pl-2 text-[11px] text-slate-500 sm:flex">
+            <Clock size={12} className="text-slate-400" />
             {[4, 6, 9].map((sec) => (
               <button
                 key={sec}
@@ -204,8 +259,8 @@ export default function PolaroidStageSlide({
                 onClick={() => setIntervalSec(sec)}
                 className={`rounded-full px-2 py-0.5 font-bold transition ${
                   intervalSec === sec
-                    ? "bg-white/20 text-amber-300"
-                    : "text-slate-400 hover:text-white"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 }`}
               >
                 {sec}s
@@ -215,14 +270,13 @@ export default function PolaroidStageSlide({
         </div>
       </div>
 
-      {/* Main Carousel Stage */}
-      <div className="relative z-10 my-2 flex min-h-0 flex-1 items-center">
-        {/* Previous / Next Controls */}
+      {/* Main Clothesline Polaroid Track */}
+      <div className="relative z-10 my-1 flex min-h-0 flex-1 items-center">
         <button
           type="button"
           onClick={() => scrollToSlide(safeActiveIndex - 1)}
           aria-label="Khung trước"
-          className="absolute left-1 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-md transition hover:scale-105 hover:bg-amber-400 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-amber-300"
+          className="absolute left-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-800 shadow-md backdrop-blur-md transition hover:scale-105 hover:bg-ueh hover:text-white focus-visible:outline-2 focus-visible:outline-ueh"
         >
           <ChevronLeft size={22} />
         </button>
@@ -231,26 +285,21 @@ export default function PolaroidStageSlide({
           type="button"
           onClick={() => scrollToSlide(safeActiveIndex + 1)}
           aria-label="Khung tiếp theo"
-          className="absolute right-1 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-slate-950/60 text-white backdrop-blur-md transition hover:scale-105 hover:bg-amber-400 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-amber-300"
+          className="absolute right-0 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/90 text-slate-800 shadow-md backdrop-blur-md transition hover:scale-105 hover:bg-ueh hover:text-white focus-visible:outline-2 focus-visible:outline-ueh"
         >
           <ChevronRight size={22} />
         </button>
 
-        {/* Subtle decorative rope line behind Polaroids */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-[14%] h-[2px] bg-gradient-to-r from-transparent via-amber-200/35 to-transparent"
-        />
-
         <div
           ref={trackRef}
-          className="stage-polaroid-track no-scrollbar h-full w-full items-center gap-8 px-[8vw]"
+          className="stage-polaroid-track no-scrollbar h-full w-full items-center gap-8 px-[12vw] py-4"
           tabIndex={0}
           role="group"
-          aria-label="Các mốc kỷ niệm Polaroid"
+          aria-label="Chuỗi ảnh và video Polaroid 15 năm"
         >
           {slides.map((item, idx) => {
             const isActive = idx === safeActiveIndex;
+            const offsetFromActive = idx - safeActiveIndex;
 
             if (item.kind === "banner") {
               return (
@@ -260,38 +309,46 @@ export default function PolaroidStageSlide({
                   aria-roledescription="slide"
                   aria-label={`1 / ${totalSlides}: Banner chào mừng`}
                   onClick={() => scrollToSlide(idx)}
-                  className={`flex h-full w-[82vw] max-w-5xl shrink-0 snap-center flex-col items-center justify-center transition-all duration-700 ${
-                    isActive ? "scale-100 opacity-100" : "scale-92 opacity-50"
+                  className={`flex h-full w-[76vw] max-w-4xl shrink-0 snap-center flex-col items-center justify-center transition-all duration-700 ${
+                    isActive ? "scale-100 opacity-100" : "scale-90 opacity-50 hover:opacity-80"
                   }`}
                 >
-                  <div className="relative flex h-[62vh] max-h-[560px] w-full flex-col overflow-hidden rounded-[2rem] border-2 border-amber-300/40 bg-slate-900 shadow-2xl">
-                    <img
-                      src={bannerUrl}
-                      alt={lecture.bannerTitle}
-                      className="absolute inset-0 h-full w-full object-cover opacity-55"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#061828]/95 via-[#061828]/55 to-[#061828]/40" />
-                    <div className="relative z-10 flex h-full flex-col items-center justify-center px-8 text-center">
-                      <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/20 px-5 py-1.5 text-xs font-extrabold uppercase tracking-[0.22em] text-amber-200 backdrop-blur-sm">
-                        <Sparkles size={14} /> Kỷ niệm 15 năm tốt nghiệp • 2011 – 2026
-                      </span>
-                      <h1 className="max-w-4xl text-3xl font-black leading-tight tracking-tight text-white drop-shadow-lg sm:text-5xl md:text-6xl">
-                        {lecture.bannerTitle}
-                      </h1>
-                      <p className="mt-4 max-w-2xl text-base font-medium text-amber-100/95 sm:text-xl">
-                        {lecture.bannerSubtitle}
-                      </p>
-                      <div className="mt-7 flex items-center gap-4">
-                        <img
-                          src="/images/logo-ueh.png"
-                          alt="UEH"
-                          className="h-11 rounded-lg bg-white/95 px-2.5 py-1 object-contain shadow"
-                        />
-                        <img
-                          src="/images/logo-tcdn4.png"
-                          alt="TCDN4"
-                          className="h-11 rounded-lg bg-white/95 px-2.5 py-1 object-contain shadow"
-                        />
+                  <div className="relative w-full rounded-[1.5rem] bg-white p-4 pb-6 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/90">
+                    {/* Signature Clothesline Clip Pin (UEH Teal) */}
+                    <div
+                      aria-hidden="true"
+                      className="absolute -top-6 left-1/2 flex h-11 w-6 -translate-x-1/2 flex-col items-center justify-start rounded-t-sm rounded-b-xs bg-ueh pt-1.5 shadow-md"
+                    >
+                      <span className="h-2.5 w-2.5 rounded-full bg-[#FAF9F5]" />
+                    </div>
+
+                    <div className="relative aspect-[16/9] max-h-[54vh] w-full overflow-hidden rounded-xl bg-slate-900">
+                      <img
+                        src={bannerUrl}
+                        alt={lecture.bannerTitle}
+                        className="h-full w-full object-cover opacity-55"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#002840]/92 via-[#003B5C]/55 to-[#003B5C]/30" />
+                      <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center text-white">
+                        <div className="mb-4 flex items-center gap-3 rounded-full bg-white/95 px-4 py-1.5 shadow-md">
+                          <img
+                            src="/images/logo-tcdn4.png"
+                            alt="TCDN4"
+                            className="h-7 object-contain"
+                          />
+                          <span className="h-4 w-px bg-slate-200" />
+                          <img
+                            src="/images/logo-ueh.png"
+                            alt="UEH"
+                            className="h-6 object-contain"
+                          />
+                        </div>
+                        <h2 className="max-w-3xl text-2xl font-black leading-tight tracking-tight sm:text-4xl md:text-5xl">
+                          {lecture.bannerTitle}
+                        </h2>
+                        <p className="mt-3 max-w-xl text-sm font-medium text-sky-100 sm:text-lg">
+                          {lecture.bannerSubtitle}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -301,7 +358,12 @@ export default function PolaroidStageSlide({
 
             const { frame } = item;
             const mediaUrl = resolveMediaUrl(`lecture:frame:${frame.id}`, frame.mediaUrl);
-            const tilt = frame.tiltDeg ?? (item.orderIndex % 2 === 0 ? -2 : 2);
+            const isVideo = frame.mediaType === "video";
+            const ytId = isVideo ? extractYouTubeId(mediaUrl) : null;
+            const baseTilt = frame.tiltDeg ?? (item.orderIndex % 2 === 0 ? -2.8 : 2.4);
+            const visualTilt = isActive ? (isVideo ? 0 : baseTilt * 0.35) : baseTilt;
+            // Slight vertical arch matching the curved clothesline
+            const archY = Math.min(26, Math.abs(offsetFromActive) * 14);
 
             return (
               <div
@@ -309,65 +371,92 @@ export default function PolaroidStageSlide({
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`${idx + 1} / ${totalSlides}: ${frame.milestone}`}
-                onClick={() => scrollToSlide(idx)}
-                className={`flex h-full w-[78vw] max-w-4xl shrink-0 snap-center flex-col items-center justify-center py-4 transition-all duration-700 ${
-                  isActive ? "scale-100 opacity-100" : "scale-90 opacity-45 hover:opacity-75"
-                }`}
+                onClick={() => !isActive && scrollToSlide(idx)}
+                className={`flex h-full shrink-0 snap-center flex-col items-center justify-center transition-all duration-700 ${
+                  isVideo
+                    ? "w-[78vw] max-w-4xl"
+                    : "w-[68vw] max-w-2xl sm:w-[58vw] lg:w-[50vw]"
+                } ${isActive ? "scale-100 opacity-100" : "scale-88 opacity-55 hover:opacity-85 cursor-pointer"}`}
               >
-                {/* Polaroid Card */}
+                {/* Clean Rounded Polaroid Card Hanging from Wire */}
                 <div
-                  className="relative flex w-full max-w-3xl flex-col rounded-sm bg-[#FAF7F0] p-4 pb-6 text-slate-800 shadow-[0_28px_60px_-15px_rgba(0,0,0,0.65)] ring-1 ring-white/40 transition-transform duration-700 md:p-5 md:pb-7"
+                  className="relative flex w-full flex-col rounded-[1.35rem] bg-white p-3.5 pb-5 shadow-[0_24px_55px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-200/90 transition-transform duration-700 md:p-4 md:pb-6"
                   style={{
-                    transform: `rotate(${isActive ? tilt * 0.45 : tilt}deg)`,
+                    transform: `translateY(${archY}px) rotate(${visualTilt}deg)`,
                   }}
                 >
-                  {/* Wooden clip / pin at top center */}
+                  {/* Signature Colored Hanging Clip Tag with Punched Eyelet Hole */}
                   <div
                     aria-hidden="true"
-                    className="absolute -top-4 left-1/2 flex h-7 w-14 -translate-x-1/2 items-center justify-center rounded-sm bg-gradient-to-b from-amber-300 to-amber-500 shadow-md ring-1 ring-amber-700/30"
+                    className={`absolute -top-6 left-1/2 flex h-11 w-6 -translate-x-1/2 flex-col items-center justify-start rounded-t-sm rounded-b-xs pt-1.5 shadow-md ${
+                      isVideo ? "bg-ueh" : "bg-ueh-orange"
+                    }`}
                   >
-                    <div className="h-1.5 w-8 rounded-full bg-amber-900/25" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#FAF9F5]" />
                   </div>
 
-                  {/* Milestone Pill */}
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-ueh px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300 shadow-xs">
-                      {frame.mediaType === "video" ? <Film size={13} /> : <Camera size={13} />}
-                      {frame.milestone || `Mốc #${item.orderIndex + 1}`}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400">
-                      #{item.orderIndex + 1} / {lecture.frames.length}
-                    </span>
-                  </div>
-
-                  {/* Media Frame (16:9 cinema inside Polaroid) */}
-                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[2px] bg-slate-900 shadow-inner">
-                    {frame.mediaType === "video" ? (
-                      mediaUrl ? (
-                        <video
-                          ref={(el) => {
-                            videoRefs.current[frame.id] = el;
-                          }}
-                          src={mediaUrl}
-                          playsInline
-                          controls
-                          onPlay={() => {
-                            setActiveVideoPlaying(true);
-                            onVideoPlayStateChange(true);
-                          }}
-                          onPause={() => {
-                            setActiveVideoPlaying(false);
-                            onVideoPlayStateChange(false);
-                          }}
-                          onEnded={() => {
-                            setActiveVideoPlaying(false);
-                            onVideoPlayStateChange(false);
-                            if (autoPlay) {
-                              scrollToSlide(idx + 1);
-                            }
-                          }}
-                          className="h-full w-full object-contain bg-black"
+                  {/* Polaroid Media Window */}
+                  <div
+                    className={`relative w-full overflow-hidden rounded-xl bg-slate-900 ${
+                      isVideo ? "aspect-video max-h-[54vh]" : "aspect-[16/10] max-h-[50vh]"
+                    }`}
+                  >
+                    {isVideo ? (
+                      ytId ? (
+                        <iframe
+                          src={
+                            isActive
+                              ? `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`
+                              : `https://www.youtube.com/embed/${ytId}?rel=0&modestbranding=1`
+                          }
+                          title={frame.milestone || "Video kỷ niệm"}
+                          allow="autoplay; fullscreen; encrypted-media"
+                          allowFullScreen
+                          className="h-full w-full border-0"
                         />
+                      ) : mediaUrl ? (
+                        <>
+                          <video
+                            ref={(el) => {
+                              videoRefs.current[frame.id] = el;
+                            }}
+                            src={mediaUrl}
+                            playsInline
+                            controls
+                            onPlay={() => {
+                              setActiveVideoPlaying(true);
+                              onVideoPlayStateChange(true);
+                            }}
+                            onPause={() => {
+                              setActiveVideoPlaying(false);
+                              onVideoPlayStateChange(false);
+                            }}
+                            onEnded={() => {
+                              setActiveVideoPlaying(false);
+                              onVideoPlayStateChange(false);
+                              if (autoPlay) {
+                                scrollToSlide(idx + 1);
+                              }
+                            }}
+                            className="h-full w-full bg-black object-contain"
+                          />
+                          {isActive && videoMutedNotice && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const v = videoRefs.current[frame.id];
+                                if (v) {
+                                  v.muted = false;
+                                  setVideoMutedNotice(false);
+                                }
+                              }}
+                              className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-slate-950/80 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md hover:bg-ueh-orange"
+                            >
+                              <VolumeX size={13} /> Bật tiếng video
+                            </button>
+                          )}
+                        </>
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-400">
                           <Film size={36} />
@@ -378,8 +467,8 @@ export default function PolaroidStageSlide({
                       <img
                         src={mediaUrl}
                         alt={frame.caption || frame.milestone}
-                        className={`h-full w-full object-cover transition-transform duration-[6000ms] ease-out ${
-                          isActive ? "scale-105" : "scale-100"
+                        className={`h-full w-full object-cover transition-transform duration-[6500ms] ease-out ${
+                          isActive ? "scale-104" : "scale-100"
                         }`}
                       />
                     ) : (
@@ -388,16 +477,39 @@ export default function PolaroidStageSlide({
                         <p className="text-sm font-semibold">Chưa gắn ảnh cho khung này</p>
                       </div>
                     )}
+
+                    {/* Subtle top-left media badge */}
+                    <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-1 text-[11px] font-extrabold text-ueh shadow-xs backdrop-blur-xs">
+                      {isVideo ? <Film size={12} className="text-ueh" /> : <Camera size={12} className="text-ueh-orange" />}
+                      <span>{frame.milestone || `Mốc #${item.orderIndex + 1}`}</span>
+                    </div>
                   </div>
 
-                  {/* Handwritten-style Polaroid Caption */}
-                  <div className="mt-4 flex flex-col items-center justify-center px-2 text-center">
+                  {/* Clean Polaroid Bottom Strip (Caption + Video Status) */}
+                  <div className="mt-3.5 flex items-center justify-between gap-3 px-1">
                     <p
-                      className="text-lg font-bold italic leading-snug text-slate-800 md:text-2xl"
+                      className="flex-1 text-base font-bold leading-snug text-slate-800 md:text-xl"
                       style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
                     >
-                      “{frame.caption || "Khoảnh khắc đáng nhớ của TCDN4 K33 UEH"}”
+                      {frame.caption || "Ký ức 15 năm TCDN4 K33 UEH"}
                     </p>
+                    {isVideo && isActive && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="hidden items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 sm:inline-flex">
+                          <Volume2 size={12} className="text-ueh" /> Tự chuyển sau video
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            scrollToSlide(idx + 1);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-ueh px-3 py-1 text-[11px] font-bold text-white hover:bg-ueh-light"
+                        >
+                          <SkipForward size={12} /> Tiếp
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -406,13 +518,14 @@ export default function PolaroidStageSlide({
         </div>
       </div>
 
-      {/* Bottom Milestone Timeline Dots */}
+      {/* Bottom Sequence Timeline Strip (shows photo vs video sequence clearly) */}
       <nav
-        aria-label="Chọn mốc Polaroid"
-        className="relative z-10 flex items-center justify-center gap-2 overflow-x-auto pb-1 no-scrollbar"
+        aria-label="Chuỗi mốc Polaroid"
+        className="relative z-10 flex items-center justify-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
       >
         {slides.map((item, idx) => {
           const isCurrent = idx === safeActiveIndex;
+          const isVid = item.kind === "polaroid" && item.frame.mediaType === "video";
           const label =
             item.kind === "banner"
               ? "Banner"
@@ -423,22 +536,29 @@ export default function PolaroidStageSlide({
               type="button"
               aria-current={isCurrent ? "true" : undefined}
               onClick={() => scrollToSlide(idx)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-amber-300 ${
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-ueh ${
                 isCurrent
-                  ? "bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-200/70"
-                  : "bg-white/10 text-slate-200 hover:bg-white/20"
+                  ? "bg-ueh text-white shadow-sm ring-2 ring-ueh/20"
+                  : isVid
+                  ? "bg-white text-ueh ring-1 ring-ueh/30 hover:bg-slate-50"
+                  : "bg-white/80 text-slate-600 ring-1 ring-slate-200 hover:bg-white hover:text-slate-900"
               }`}
             >
-              <span
-                className={`h-2 w-2 rounded-full ${isCurrent ? "bg-slate-950" : "bg-amber-300/70"}`}
-              />
+              {isVid ? (
+                <Film size={11} className={isCurrent ? "text-amber-300" : "text-ueh-orange"} />
+              ) : (
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isCurrent ? "bg-ueh-orange" : "bg-slate-400"
+                  }`}
+                />
+              )}
               <span>{label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Polite status announcer for accessibility */}
       <p className="sr-only" role="status" aria-live="polite">
         Đang chiếu khung {safeActiveIndex + 1} trên {totalSlides}
       </p>

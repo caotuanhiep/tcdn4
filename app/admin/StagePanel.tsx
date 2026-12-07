@@ -8,8 +8,10 @@ import {
   Baby,
   Cake,
   Camera,
+  CheckCircle2,
   Clapperboard,
   Film,
+  FolderOpen,
   Gamepad2,
   Heart,
   Image as ImageIcon,
@@ -21,11 +23,8 @@ import {
   Plus,
   RefreshCw,
   Save,
-  Sparkles,
   Trash2,
   Video,
-  CheckCircle2,
-  FolderOpen,
   X,
 } from "lucide-react";
 import { authFetch } from "@/lib/api";
@@ -87,7 +86,7 @@ export default function StagePanel() {
   const [presenterOpen, setPresenterOpen] = useState(false);
   const [presenterSection, setPresenterSection] = useState<StageSectionId>("lecture_polaroid");
 
-  // Client-side Local File Overrides (zero upload limit, zero restaurant Wi-Fi lag)
+  // Client-side Local File Overrides
   const [localOverrides, setLocalOverrides] = useState<Record<string, string>>({});
   const [localFileNames, setLocalFileNames] = useState<Record<string, string>>({});
   const localOverridesRef = useRef<Record<string, string>>({});
@@ -99,7 +98,6 @@ export default function StagePanel() {
   const [galleryItems, setGalleryItems] = useState<GalleryQuickItem[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
 
-  // Load saved stage config from private admin API
   const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
@@ -122,7 +120,6 @@ export default function StagePanel() {
     void loadConfig();
   }, [loadConfig]);
 
-  // Revoke object URLs on unmount
   useEffect(() => {
     localOverridesRef.current = localOverrides;
   }, [localOverrides]);
@@ -154,7 +151,7 @@ export default function StagePanel() {
       }
       setConfig(mergeStageConfig(data.config));
       setDirty(false);
-      toast.success("Đã lưu kịch bản sân khấu lên Cloud kín (chỉ Admin thấy)!");
+      toast.success("Đã lưu cấu hình sân khấu lên Cloud kín!");
     } catch {
       toast.error("Lỗi kết nối khi lưu cấu hình sân khấu");
     } finally {
@@ -165,9 +162,7 @@ export default function StagePanel() {
   const handleSetLocalOverride = useCallback(
     (key: string, blobUrl: string, fileName: string) => {
       setLocalOverrides((prev) => {
-        if (prev[key]?.startsWith("blob:")) {
-          URL.revokeObjectURL(prev[key]);
-        }
+        if (prev[key]?.startsWith("blob:")) URL.revokeObjectURL(prev[key]);
         return { ...prev, [key]: blobUrl };
       });
       setLocalFileNames((prev) => ({ ...prev, [key]: fileName }));
@@ -194,7 +189,6 @@ export default function StagePanel() {
     setPresenterOpen(true);
   };
 
-  // Load existing website gallery photos for quick picking
   const openGalleryPicker = async (onPick: (url: string, title?: string) => void) => {
     setGalleryPickerTarget({ onPick });
     if (galleryItems.length > 0) return;
@@ -217,7 +211,7 @@ export default function StagePanel() {
     }
   };
 
-  // --- AUTO-SYNC FROM ALUMNI DIRECTORY (REAL DATABASE) ---
+  // Sync helpers (Team từ xa, Độc thân, Sinh nhật T12 — riêng Top F1 KHÔNG tự lấy từ danh bạ)
   const syncFarAwayFromProfiles = () => {
     const candidates = profiles.filter((p) => {
       const region = (p.location_region || "").toLowerCase();
@@ -228,12 +222,16 @@ export default function StagePanel() {
         region === "overseas" ||
         region === "hn" ||
         region === "other" ||
-        (region !== "hcm" && Boolean(spec) && !spec.includes("hồ chí minh") && !spec.includes("hcm") && !spec.includes("sài gòn"));
+        (region !== "hcm" &&
+          Boolean(spec) &&
+          !spec.includes("hồ chí minh") &&
+          !spec.includes("hcm") &&
+          !spec.includes("sài gòn"));
       return isFar && (attending || !p.attendance_status);
     });
 
     if (candidates.length === 0) {
-      toast.info("Chưa tìm thấy thành viên nào có khu vực ngoài TP.HCM trong Danh bạ.");
+      toast.info("Chưa tìm thấy thành viên nào ngoài TP.HCM trong Danh bạ.");
       return;
     }
 
@@ -262,36 +260,6 @@ export default function StagePanel() {
     toast.success(`Đã đồng bộ ${mapped.length} thành viên từ xa từ Danh bạ!`);
   };
 
-  const syncTopF1FromProfiles = () => {
-    const withKids = profiles
-      .filter((p) => (p.children_count || 0) > 0)
-      .sort((a, b) => (b.children_count || 0) - (a.children_count || 0))
-      .slice(0, 3);
-
-    if (withKids.length === 0) {
-      toast.info("Chưa có dữ liệu số con (F1) trong Danh bạ.");
-      return;
-    }
-
-    const mapped: AwardNominee[] = withKids.map((p, idx) => ({
-      id: uid("f1"),
-      profileId: p.id,
-      fullName: p.full_name || "Cựu SV TCDN4",
-      className: p.class_name || "",
-      avatarUrl: p.avatar_url || "",
-      rank: idx + 1,
-      metricValue: p.children_count || 0,
-      highlight: `${p.children_count} bé F1`,
-      note: p.specific_location || "",
-    }));
-
-    updateConfig((prev) => ({
-      ...prev,
-      topF1: { ...prev.topF1, winners: mapped },
-    }));
-    toast.success(`Đã đồng bộ Top ${mapped.length} gia đình F1 từ Danh bạ!`);
-  };
-
   const syncSinglesFromProfiles = () => {
     const singles = profiles.filter((p) => p.marital_status === "single");
     if (singles.length === 0) {
@@ -314,7 +282,7 @@ export default function StagePanel() {
       ...prev,
       singles: { ...prev.singles, members: mapped },
     }));
-    toast.success(`Đã đồng bộ ${mapped.length} thành viên Team Độc thân từ Danh bạ!`);
+    toast.success(`Đã đồng bộ ${mapped.length} thành viên Team Độc thân!`);
   };
 
   const syncBirthdayDecFromProfiles = () => {
@@ -345,57 +313,77 @@ export default function StagePanel() {
     toast.success(`Đã đồng bộ ${decMembers.length} thành viên sinh nhật tháng 12!`);
   };
 
-  // Status badge helper per section for the Quick Launch Deck
-  const getSectionSummary = useCallback(
+  const getSectionStatus = useCallback(
     (id: StageSectionId) => {
       const hasMusic = Boolean(localOverrides[`audio:${id}`] || config.audio[id]?.musicUrl);
       switch (id) {
-        case "lecture_polaroid":
+        case "lecture_polaroid": {
+          const imgs = config.lecture.frames.filter((f) => f.mediaType === "image").length;
+          const vids = config.lecture.frames.filter((f) => f.mediaType === "video").length;
           return {
-            count: `${config.lecture.frames.length} khung Polaroid`,
+            summary: `${imgs} ảnh${vids > 0 ? ` · ${vids} video` : ""}`,
+            hasCover: Boolean(localOverrides["lecture:banner"] || config.lecture.bannerImageUrl),
             hasMusic,
           };
+        }
         case "gala_journey_video":
           return {
-            count:
+            summary:
               localOverrides["gala:journey_video"] || config.galaJourney.videoUrl
                 ? "Đã gắn video"
                 : "Chưa gắn video",
+            hasCover: false,
             hasMusic,
           };
         case "award_far_away":
           return {
-            count: `${config.farAway.members.length} thành viên`,
+            summary: `${config.farAway.members.length} thành viên`,
+            hasCover: Boolean(localOverrides["cover:far_away"] || config.farAway.coverImageUrl),
             hasMusic,
           };
         case "award_top_f1":
           return {
-            count: `${config.topF1.winners.length} hạng giải`,
+            summary: `${config.topF1.winners.length} hạng giải`,
+            hasCover: Boolean(localOverrides["cover:top_f1"] || config.topF1.coverImageUrl),
             hasMusic,
           };
-        case "award_transformation":
+        case "award_transformation": {
+          const changed = config.transformation.pairs.filter(
+            (p) => p.category === "most_changed"
+          ).length;
+          const unchanged = config.transformation.pairs.filter(
+            (p) => p.category === "unchanged"
+          ).length;
           return {
-            count: `${config.transformation.pairs.length} cặp ảnh`,
+            summary: `${changed} thay đổi · ${unchanged} không đổi`,
+            hasCover: Boolean(
+              localOverrides["cover:transformation"] || config.transformation.coverImageUrl
+            ),
             hasMusic,
           };
+        }
         case "team_singles":
           return {
-            count: `${config.singles.members.length} cực phẩm`,
+            summary: `${config.singles.members.length} hồ sơ`,
+            hasCover: Boolean(localOverrides["cover:singles"] || config.singles.coverImageUrl),
             hasMusic,
           };
         case "birthday_dec":
           return {
-            count: `${config.birthdayDec.members.length} mem tháng 12`,
+            summary: `${config.birthdayDec.members.length} mem T12`,
+            hasCover: false,
             hasMusic,
           };
         case "remote_wishes_video":
           return {
-            count: `${config.remoteWishes.videos.length} video lời chúc`,
+            summary: `${config.remoteWishes.videos.length} video`,
+            hasCover: false,
             hasMusic,
           };
         case "game_guess_name":
           return {
-            count: `${config.guessGame.rounds.length} vòng chơi`,
+            summary: `${config.guessGame.rounds.length} vòng`,
+            hasCover: false,
             hasMusic,
           };
       }
@@ -416,108 +404,136 @@ export default function StagePanel() {
     STAGE_SECTIONS.find((s) => s.id === editingSection) || STAGE_SECTIONS[0];
   const activeAudio = config.audio[editingSection];
 
+  const renderCoverUploader = (
+    title: string,
+    overrideKey: string,
+    url: string,
+    onChange: (nextUrl: string) => void
+  ) => {
+    const resolved = localOverrides[overrideKey] || url;
+    return (
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start">
+          <div className="w-full shrink-0 md:w-64">
+            <div className="aspect-[2/1] w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
+              {resolved ? (
+                <img src={resolved} alt={title} className="h-full w-full object-contain" />
+              ) : (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
+                  <ImageIcon size={22} />
+                  <span className="text-[11px] font-medium">Chưa có ảnh bìa</span>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="min-w-0 flex-1 space-y-2">
+            <MediaPickerField
+              label={title}
+              accept="image/*"
+              kind="image"
+              value={url}
+              overrideKey={overrideKey}
+              localOverrideUrl={localOverrides[overrideKey]}
+              localFileName={localFileNames[overrideKey]}
+              placeholder="Upload ảnh bìa bảng giải (80×40cm / 16:9) hoặc nạp từ máy..."
+              onChangeUrl={(nextUrl) => onChange(nextUrl)}
+              onSetLocalOverride={(k, blob, name) => handleSetLocalOverride(k, blob, name)}
+              onClearLocalOverride={handleClearLocalOverride}
+            />
+            <p className="text-[11px] text-slate-500">
+              Khi đã gắn ảnh bìa, bấm <strong>Trình chiếu</strong> sẽ hiển thị ảnh bìa sắc nét toàn màn hình trước (vẫn có nút chuyển sang xem chi tiết ngay trên sân khấu).
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (loading) {
     return (
-      <div className="flex min-h-[360px] items-center justify-center rounded-3xl border border-slate-200 bg-white">
-        <Loader2 className="h-8 w-8 animate-spin text-ueh" />
+      <div className="flex min-h-[360px] items-center justify-center rounded-2xl border border-slate-200 bg-white">
+        <Loader2 className="h-7 w-7 animate-spin text-ueh" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* HEADER BAR */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/80 bg-gradient-to-r from-[#003B5C] via-[#004A73] to-[#0D2E4D] p-5 text-white shadow-sm">
+    <div className="space-y-5">
+      {/* CLEAN PROFESSIONAL HEADER */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-300/40">
-              <Lock size={12} /> Chế độ Kín — Chỉ Admin
+            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+              <Lock size={11} /> Kín · Chỉ Admin
             </span>
             {dirty && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/25 px-2.5 py-0.5 text-[11px] font-bold text-rose-200">
-                • Có thay đổi chưa lưu
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">
+                Có thay đổi chưa lưu
               </span>
             )}
           </div>
-          <h1 className="mt-2 flex items-center gap-2 text-xl font-black tracking-tight sm:text-2xl">
-            <Clapperboard className="text-amber-300" size={24} />
-            Trung Tâm Điều Khiển Sân Khấu & Trình Chiếu 15 Năm
+          <h1 className="mt-1.5 flex items-center gap-2 text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+            <Clapperboard size={20} className="text-ueh" />
+            Điều Khiển Sân Khấu & Trình Chiếu
           </h1>
-          <p className="mt-1 text-xs text-sky-100/85 sm:text-sm">
-            Gắn ảnh, video, nhạc nền tập trung tại đây. Tới từng địa điểm chỉ cần bấm nút là bật ngay slide toàn màn hình kèm nhạc tương ứng!
+          <p className="mt-0.5 text-xs text-slate-500">
+            Quản lý tập trung slide, ảnh bìa, video và nhạc nền. Bấm nút <strong>Trình chiếu</strong> ở từng mục để bật toàn màn hình kèm nhạc tương ứng.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black text-slate-950 shadow-lg transition hover:bg-amber-300 disabled:opacity-60"
-          >
-            {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-            <span>{saving ? "Đang lưu..." : "Lưu cấu hình Cloud kín"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          className="inline-flex items-center gap-2 rounded-xl bg-ueh px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-ueh-light disabled:opacity-60"
+        >
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+          <span>{saving ? "Đang lưu..." : "Lưu cấu hình"}</span>
+        </button>
       </div>
 
-      {/* ZONE 1: BẢNG BẤM TRÌNH CHIẾU NHANH (1-CLICK STAGE DECK) */}
-      <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      {/* ZONE 1: CLEAN BROADCAST CUE SHEET (LOW COLOR, FAST OPERATION) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-black text-ueh">
-              <Sparkles size={18} className="text-ueh-gold" />
-              Bảng Bấm Trình Chiếu Nhanh (1 chạm = Mở Slide + Tự phát nhạc)
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-800">
+              Kịch bản bấm nhanh (Run-of-Show)
             </h2>
             <p className="text-xs text-slate-500">
-              Dùng trực tiếp khi cắm laptop lên máy chiếu giảng đường hoặc màn LED nhà hàng. Nhấn phím <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">F</kbd> để Fullscreen, <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> để thoát.
+              Phím tắt khi chiếu: <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">F</kbd> Fullscreen · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">M</kbd> Tắt tiếng · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> Thoát
             </p>
           </div>
         </div>
 
         {/* Venue 1: Giảng đường */}
-        <div className="mb-5">
-          <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-amber-600">
-            📍 Địa điểm 1 — Tại Giảng Đường UEH
+        <div className="mb-4">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Địa điểm 1 · Giảng đường UEH
           </p>
-          <div className="grid grid-cols-1 gap-3">
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
             {lectureSections.map((sec) => {
               const Icon = SECTION_ICONS[sec.id];
-              const summary = getSectionSummary(sec.id);
+              const st = getSectionStatus(sec.id);
+              const isEditing = editingSection === sec.id;
               return (
                 <div
                   key={sec.id}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-white p-4 sm:flex-row sm:items-center"
+                  className={`flex flex-col justify-between gap-3 px-4 py-3 transition sm:flex-row sm:items-center ${
+                    isEditing ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
+                  }`}
                 >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${sec.accent} text-white shadow-md`}
-                    >
-                      <Icon size={22} />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
-                          MỤC {sec.code}
-                        </span>
-                        <h3 className="text-sm font-black text-slate-900 sm:text-base">
-                          {sec.label}
-                        </h3>
-                      </div>
-                      <p className="mt-0.5 text-xs text-slate-600">{sec.description}</p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-                        <span className="rounded-full bg-white px-2.5 py-0.5 text-slate-700 ring-1 ring-slate-200">
-                          {summary.count}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ${
-                            summary.hasMusic
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          <Music size={11} />
-                          {summary.hasMusic ? "Đã gắn nhạc nền" : "Chưa gắn nhạc"}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
+                      {sec.code}
+                    </span>
+                    <Icon size={17} className="shrink-0 text-slate-500" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span>{st.summary}</span>
+                        <span>·</span>
+                        <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
+                          {st.hasMusic ? "Đã gắn nhạc" : "Chưa gắn nhạc"}
                         </span>
                       </div>
                     </div>
@@ -527,17 +543,21 @@ export default function StagePanel() {
                     <button
                       type="button"
                       onClick={() => setEditingSection(sec.id)}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                        isEditing
+                          ? "border-ueh bg-white text-ueh"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
                     >
-                      Chỉnh sửa
+                      Cấu hình
                     </button>
                     <button
                       type="button"
                       onClick={() => launchStage(sec.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r ${sec.accent} px-4 py-2.5 text-xs font-black text-white shadow-md transition hover:scale-[1.02] hover:brightness-105`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh-light"
                     >
-                      <Play size={14} className="fill-white" />
-                      <span>Mở trình chiếu</span>
+                      <Play size={12} className="fill-white" />
+                      <span>Trình chiếu</span>
                     </button>
                   </div>
                 </div>
@@ -548,72 +568,69 @@ export default function StagePanel() {
 
         {/* Venue 2: Nhà hàng */}
         <div>
-          <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-ueh">
-            🍽️ Địa điểm 2 — Tại Nhà Hàng Gala (Video 15 Năm & Các Tiết Mục 2a → 2g)
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Địa điểm 2 · Nhà hàng Gala (Video & Các tiết mục 2a – 2g)
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
             {restaurantSections.map((sec) => {
               const Icon = SECTION_ICONS[sec.id];
-              const summary = getSectionSummary(sec.id);
-              const isSelectedForEdit = editingSection === sec.id;
+              const st = getSectionStatus(sec.id);
+              const isEditing = editingSection === sec.id;
               return (
                 <div
                   key={sec.id}
-                  className={`flex flex-col justify-between rounded-2xl border p-3.5 transition ${
-                    isSelectedForEdit
-                      ? "border-ueh bg-sky-50/40 ring-1 ring-ueh/20"
-                      : "border-slate-200/80 bg-slate-50/40 hover:border-slate-300"
+                  className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition sm:flex-row sm:items-center ${
+                    isEditing ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
                   }`}
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br ${sec.accent} text-white shadow-xs`}
-                      >
-                        <Icon size={18} />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
+                        isEditing
+                          ? "bg-ueh text-white"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {sec.code}
+                    </span>
+                    <Icon size={16} className="shrink-0 text-slate-400" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                        <span>{st.summary}</span>
+                        {st.hasCover && (
+                          <>
+                            <span>·</span>
+                            <span className="font-semibold text-ueh">Có ảnh bìa</span>
+                          </>
+                        )}
+                        <span>·</span>
+                        <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
+                          {st.hasMusic ? "Có nhạc" : "Chưa nhạc"}
+                        </span>
                       </div>
-                      <span className="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-black text-slate-700">
-                        {sec.code}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-2.5 text-sm font-black text-slate-900">{sec.shortLabel}</h3>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">
-                      {sec.description}
-                    </p>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                      <span className="rounded-full bg-white px-2 py-0.5 text-slate-600 ring-1 ring-slate-200">
-                        {summary.count}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
-                          summary.hasMusic
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-slate-200/70 text-slate-500"
-                        }`}
-                      >
-                        <Music size={10} />
-                        {summary.hasMusic ? "Có nhạc" : "Chưa nhạc"}
-                      </span>
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingSection(sec.id)}
-                      className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                        isEditing
+                          ? "border-ueh bg-white text-ueh"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
                     >
-                      Soạn
+                      Cấu hình
                     </button>
                     <button
                       type="button"
                       onClick={() => launchStage(sec.id)}
-                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-gradient-to-r ${sec.accent} px-3 py-2 text-[11px] font-black text-white shadow-xs transition hover:brightness-110`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh"
                     >
                       <Play size={12} className="fill-white" />
-                      <span>Bật Slide + Nhạc</span>
+                      <span>Trình chiếu</span>
                     </button>
                   </div>
                 </div>
@@ -623,47 +640,35 @@ export default function StagePanel() {
         </div>
       </div>
 
-      {/* ZONE 2: TRÌNH SOẠN THẢO NỘI DUNG & NHẠC NỀN TẬP TRUNG */}
-      <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        {/* Section Tabs */}
+      {/* ZONE 2: FOCUSED SECTION EDITOR */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {STAGE_SECTIONS.map((sec) => {
-              const active = sec.id === editingSection;
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => setEditingSection(sec.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                    active
-                      ? "bg-ueh text-white shadow-xs"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-                  }`}
-                >
-                  <span className={active ? "text-amber-300" : "text-slate-400"}>{sec.code}.</span>
-                  <span>{sec.shortLabel}</span>
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
+              {activeMeta.code}
+            </span>
+            <div>
+              <h2 className="text-base font-black text-slate-900">{activeMeta.label}</h2>
+              <p className="text-xs text-slate-500">{activeMeta.description}</p>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => launchStage(editingSection)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-ueh bg-white px-3.5 py-2 text-xs font-bold text-ueh hover:bg-slate-50"
           >
-            <Play size={13} className="fill-white" />
+            <Play size={13} />
             <span>Xem thử mục này</span>
           </button>
         </div>
 
-        {/* COMMON MUSIC BAR FOR THE SELECTED SECTION */}
-        <div className="mb-6 rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
-          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-black text-ueh">
-              <Music size={16} className="text-ueh-orange" />
-              Nhạc nền riêng cho mục [{activeMeta.code}] {activeMeta.label}
+        {/* SECTION AUDIO BAR */}
+        <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800">
+              <Music size={14} className="text-ueh" />
+              Nhạc nền · [{activeMeta.code}] {activeMeta.shortLabel}
             </h3>
             <div className="flex items-center gap-3 text-xs font-semibold text-slate-600">
               <label className="flex items-center gap-1.5">
@@ -727,14 +732,14 @@ export default function StagePanel() {
                     },
                   }))
                 }
-                placeholder="VD: Ngày ấy bạn và tôi (MP3)"
+                placeholder="VD: Thanh Xuân - Da LAB"
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-ueh focus:outline-none"
               />
             </div>
 
             <div className="md:col-span-2">
               <MediaPickerField
-                label="Tệp / Link nhạc MP3 (tự phát khi bấm mở slide này)"
+                label="Tệp / Link nhạc MP3 (tự phát khi mở slide)"
                 accept="audio/*"
                 kind="audio"
                 value={activeAudio.musicUrl}
@@ -788,15 +793,13 @@ export default function StagePanel() {
           />
         </div>
 
-        {/* SECTION-SPECIFIC EDITORS */}
-
-        {/* 1. GIẢNG ĐƯỜNG: BANNER + POLAROID TIMELINE */}
+        {/* 1. GIẢNG ĐƯỜNG: POLAROID CLOTHESLINE (ẢNH + CHÈN VIDEO NGẮN TỰ ĐỘNG CHẠY) */}
         {editingSection === "lecture_polaroid" && (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Tiêu đề Banner chào mừng giảng đường
+                  Tiêu đề Banner mở đầu
                 </label>
                 <input
                   type="text"
@@ -807,7 +810,7 @@ export default function StagePanel() {
                       lecture: { ...prev.lecture, bannerTitle: e.target.value },
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
                 />
               </div>
               <div>
@@ -823,7 +826,7 @@ export default function StagePanel() {
                       lecture: { ...prev.lecture, bannerSubtitle: e.target.value },
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
                 />
               </div>
               <div>
@@ -848,7 +851,7 @@ export default function StagePanel() {
               <div className="flex flex-wrap items-end gap-4">
                 <div className="flex-1">
                   <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Tốc độ tự trượt mặc định (giây / khung)
+                    Thời gian dừng mỗi khung Ảnh (giây)
                   </label>
                   <input
                     type="number"
@@ -864,7 +867,7 @@ export default function StagePanel() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
                   />
                 </div>
                 <label className="flex items-center gap-2 pb-2 text-xs font-bold text-slate-700">
@@ -879,58 +882,113 @@ export default function StagePanel() {
                     }
                     className="h-4 w-4 rounded accent-ueh"
                   />
-                  Tự động trượt khi bấm Chạy
+                  Tự chạy Ảnh → Video → Ảnh
                 </label>
               </div>
             </div>
 
-            {/* Polaroid Frames List */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Sequence Overview + Separate Add Image & Insert Video buttons */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-black text-slate-900">
-                  Danh sách Khung Polaroid ({config.lecture.frames.length} khung)
+                  Chuỗi khung Polaroid ({config.lecture.frames.length} mục)
                 </h4>
                 <p className="text-xs text-slate-500">
-                  Mỗi khung có thể gắn <strong>Ảnh</strong> hoặc <strong>Video</strong> kèm mốc thời gian & ghi chú. Khi chiếu video trong khung, slide tự đợi chạy hết video rồi mới trượt tiếp!
+                  Sắp xếp xen kẽ Ảnh và Video theo ý muốn bằng mũi tên ↑/↓. Khi chạy tới Video, hệ thống tự hạ nhỏ nhạc nền, phát hết video rồi tự trượt tiếp sang Ảnh!
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextIdx = config.lecture.frames.length + 1;
-                  const newFrame: PolaroidFrame = {
-                    id: uid("frame"),
-                    mediaType: "image",
-                    mediaUrl: "",
-                    milestone: `Mốc #${nextIdx}`,
-                    caption: "",
-                    tiltDeg: nextIdx % 2 === 0 ? 2 : -2,
-                    durationSec: config.lecture.slideIntervalSec || 6,
-                  };
-                  updateConfig((prev) => ({
-                    ...prev,
-                    lecture: { ...prev.lecture, frames: [...prev.lecture.frames, newFrame] },
-                  }));
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3.5 py-2 text-xs font-black text-white hover:bg-ueh-light"
-              >
-                <Plus size={14} /> Thêm khung Polaroid
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = config.lecture.frames.length + 1;
+                    const newFrame: PolaroidFrame = {
+                      id: uid("frame"),
+                      mediaType: "image",
+                      mediaUrl: "",
+                      milestone: `Mốc ảnh #${nextIdx}`,
+                      caption: "",
+                      tiltDeg: nextIdx % 2 === 0 ? 2.4 : -2.4,
+                      durationSec: config.lecture.slideIntervalSec || 6,
+                    };
+                    updateConfig((prev) => ({
+                      ...prev,
+                      lecture: { ...prev.lecture, frames: [...prev.lecture.frames, newFrame] },
+                    }));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                >
+                  <Camera size={13} className="text-ueh-orange" /> + Thêm khung Ảnh
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextIdx = config.lecture.frames.length + 1;
+                    const newVideoFrame: PolaroidFrame = {
+                      id: uid("vidframe"),
+                      mediaType: "video",
+                      mediaUrl: "",
+                      milestone: `Video kỷ niệm #${nextIdx}`,
+                      caption: "Clip kỷ niệm thời sinh viên TCDN4",
+                      tiltDeg: 0,
+                    };
+                    updateConfig((prev) => ({
+                      ...prev,
+                      lecture: {
+                        ...prev.lecture,
+                        frames: [...prev.lecture.frames, newVideoFrame],
+                      },
+                    }));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-2 text-xs font-bold text-white hover:bg-ueh-light"
+                >
+                  <Film size={13} /> + Chèn Video ngắn
+                </button>
+              </div>
             </div>
+
+            {/* Visual Sequence Preview Strip */}
+            {config.lecture.frames.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 no-scrollbar">
+                <span className="shrink-0 rounded bg-slate-200 px-2 py-0.5 text-slate-700">
+                  Banner
+                </span>
+                {config.lecture.frames.map((f, i) => (
+                  <span key={f.id} className="inline-flex shrink-0 items-center gap-1.5">
+                    <span className="text-slate-400">→</span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 ${
+                        f.mediaType === "video"
+                          ? "bg-ueh text-white"
+                          : "bg-white text-slate-700 ring-1 ring-slate-200"
+                      }`}
+                    >
+                      {f.mediaType === "video" ? <Film size={10} /> : <Camera size={10} />}
+                      {f.milestone || `#${i + 1}`}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
 
             <div className="space-y-3">
               {config.lecture.frames.map((frame, idx) => {
                 const previewUrl = localOverrides[`lecture:frame:${frame.id}`] || frame.mediaUrl;
+                const isVideo = frame.mediaType === "video";
                 return (
                   <div
                     key={frame.id}
-                    className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs md:grid-cols-12"
+                    className={`grid grid-cols-1 gap-4 rounded-xl border p-4 md:grid-cols-12 ${
+                      isVideo
+                        ? "border-ueh/35 bg-slate-50/90"
+                        : "border-slate-200 bg-white"
+                    }`}
                   >
-                    {/* Preview Polaroid Thumbnail */}
-                    <div className="flex flex-col items-center gap-2 md:col-span-3">
-                      <div className="aspect-[16/10] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+                    {/* Preview */}
+                    <div className="flex flex-col gap-2 md:col-span-3">
+                      <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-900">
                         {previewUrl ? (
-                          frame.mediaType === "video" ? (
+                          isVideo ? (
                             <video src={previewUrl} muted className="h-full w-full object-cover" />
                           ) : (
                             <img
@@ -940,44 +998,47 @@ export default function StagePanel() {
                             />
                           )
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
-                            Chưa có media
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs text-slate-400">
+                            {isVideo ? <Film size={20} /> : <Camera size={20} />}
+                            <span>{isVideo ? "Chưa gắn video" : "Chưa gắn ảnh"}</span>
                           </div>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openGalleryPicker((url, title) => {
-                            updateConfig((prev) => ({
-                              ...prev,
-                              lecture: {
-                                ...prev.lecture,
-                                frames: prev.lecture.frames.map((f) =>
-                                  f.id === frame.id
-                                    ? {
-                                        ...f,
-                                        mediaType: "image",
-                                        mediaUrl: url,
-                                        caption: f.caption || title || "",
-                                      }
-                                    : f
-                                ),
-                              },
-                            }));
-                          })
-                        }
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
-                      >
-                        <FolderOpen size={12} /> Chọn từ Thư viện ảnh web
-                      </button>
+                      {!isVideo && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openGalleryPicker((url, title) => {
+                              updateConfig((prev) => ({
+                                ...prev,
+                                lecture: {
+                                  ...prev.lecture,
+                                  frames: prev.lecture.frames.map((f) =>
+                                    f.id === frame.id
+                                      ? {
+                                          ...f,
+                                          mediaType: "image",
+                                          mediaUrl: url,
+                                          caption: f.caption || title || "",
+                                        }
+                                      : f
+                                  ),
+                                },
+                              }));
+                            })
+                          }
+                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <FolderOpen size={12} /> Chọn từ Thư viện web
+                        </button>
+                      )}
                     </div>
 
-                    {/* Fields */}
+                    {/* Controls */}
                     <div className="space-y-3 md:col-span-9">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="rounded-lg bg-ueh px-2 py-0.5 text-[11px] font-black text-amber-300">
+                          <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
                             #{idx + 1}
                           </span>
                           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
@@ -995,12 +1056,10 @@ export default function StagePanel() {
                                 }))
                               }
                               className={`rounded-md px-2.5 py-1 ${
-                                frame.mediaType === "image"
-                                  ? "bg-white text-ueh shadow-2xs"
-                                  : "text-slate-500"
+                                !isVideo ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
                               }`}
                             >
-                              📷 Ảnh
+                              Ảnh Polaroid
                             </button>
                             <button
                               type="button"
@@ -1016,12 +1075,10 @@ export default function StagePanel() {
                                 }))
                               }
                               className={`rounded-md px-2.5 py-1 ${
-                                frame.mediaType === "video"
-                                  ? "bg-white text-ueh shadow-2xs"
-                                  : "text-slate-500"
+                                isVideo ? "bg-ueh text-white shadow-2xs" : "text-slate-500"
                               }`}
                             >
-                              🎬 Video
+                              Video chèn giữa
                             </button>
                           </div>
                         </div>
@@ -1037,8 +1094,8 @@ export default function StagePanel() {
                                 return { ...prev, lecture: { ...prev.lecture, frames: arr } };
                               })
                             }
-                            className="rounded-lg bg-slate-100 p-1.5 text-slate-600 hover:bg-slate-200 disabled:opacity-35"
-                            title="Lên trước"
+                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                            title="Di chuyển lên"
                           >
                             <ArrowUp size={13} />
                           </button>
@@ -1052,8 +1109,8 @@ export default function StagePanel() {
                                 return { ...prev, lecture: { ...prev.lecture, frames: arr } };
                               })
                             }
-                            className="rounded-lg bg-slate-100 p-1.5 text-slate-600 hover:bg-slate-200 disabled:opacity-35"
-                            title="Xuống sau"
+                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                            title="Di chuyển xuống"
                           >
                             <ArrowDown size={13} />
                           </button>
@@ -1068,7 +1125,7 @@ export default function StagePanel() {
                                 },
                               }))
                             }
-                            className="rounded-lg bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-rose-200 hover:text-rose-600"
                             title="Xóa khung"
                           >
                             <Trash2 size={13} />
@@ -1079,7 +1136,7 @@ export default function StagePanel() {
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                           <label className="mb-1 block text-xs font-bold text-slate-700">
-                            Mốc thời gian / Tiêu đề khung
+                            Mốc thời gian / Tiêu đề
                           </label>
                           <input
                             type="text"
@@ -1095,13 +1152,13 @@ export default function StagePanel() {
                                 },
                               }))
                             }
-                            placeholder="VD: 2008 • Mùa hè xanh"
-                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-800"
+                            placeholder="VD: 2009 • Clip văn nghệ K33"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
                           />
                         </div>
                         <div>
                           <label className="mb-1 block text-xs font-bold text-slate-700">
-                            Ghi chú viết dưới khung Polaroid
+                            Ghi chú hiển thị dưới khung
                           </label>
                           <input
                             type="text"
@@ -1117,15 +1174,19 @@ export default function StagePanel() {
                                 },
                               }))
                             }
-                            placeholder="VD: Cả đám trốn học đi trà sữa cổng B..."
-                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
+                            placeholder="Ghi chú ngắn gọn..."
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
                           />
                         </div>
                       </div>
 
                       <MediaPickerField
-                        label={frame.mediaType === "video" ? "Video cho khung Polaroid" : "Ảnh cho khung Polaroid"}
-                        accept={frame.mediaType === "video" ? "video/*" : "image/*,video/*"}
+                        label={
+                          isVideo
+                            ? "Video ngắn chèn vào chuỗi (MP4 / Link YouTube / Nạp từ máy)"
+                            : "Ảnh Polaroid"
+                        }
+                        accept={isVideo ? "video/*" : "image/*,video/*"}
                         kind={frame.mediaType}
                         value={frame.mediaUrl}
                         overrideKey={`lecture:frame:${frame.id}`}
@@ -1170,7 +1231,7 @@ export default function StagePanel() {
 
         {/* 2. VIDEO HÀNH TRÌNH 15 NĂM */}
         {editingSection === "gala_journey_video" && (
-          <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">Tiêu đề Video</label>
@@ -1183,7 +1244,7 @@ export default function StagePanel() {
                       galaJourney: { ...prev.galaJourney, title: e.target.value },
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold"
                 />
               </div>
               <div>
@@ -1197,20 +1258,19 @@ export default function StagePanel() {
                       galaJourney: { ...prev.galaJourney, subtitle: e.target.value },
                     }))
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                 />
               </div>
             </div>
 
             <MediaPickerField
-              label="Video Hành Trình 15 Năm (MP4 / Link YouTube ẩn / hoặc Nạp trực tiếp file nặng từ máy tính)"
+              label="Video Hành Trình 15 Năm (upload sau — hỗ trợ MP4, YouTube ẩn hoặc Nạp từ máy tính)"
               accept="video/*"
               kind="video"
               value={config.galaJourney.videoUrl}
               overrideKey="gala:journey_video"
               localOverrideUrl={localOverrides["gala:journey_video"]}
               localFileName={localFileNames["gala:journey_video"]}
-              placeholder="Dán link MP4, link YouTube Unlisted, Upload (<50MB) hoặc bấm Nạp từ máy (không giới hạn MB)..."
               onChangeUrl={(url) =>
                 updateConfig((prev) => ({
                   ...prev,
@@ -1241,20 +1301,31 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2a. TEAM TỪ XA TRỞ VỀ */}
+        {/* 2a. TEAM TỪ XA TRỞ VỀ (CÓ ẢNH BÌA) */}
         {editingSection === "award_far_away" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Tự động lọc các bạn ở tỉnh xa / Hà Nội / nước ngoài từ Danh bạ, hoặc thêm chỉnh tay tùy ý.
-              </p>
+          <div className="space-y-5">
+            {renderCoverUploader(
+              "Ảnh bìa bảng giải Team Vượt Ngàn Dặm Về Họp Lớp",
+              "cover:far_away",
+              config.farAway.coverImageUrl,
+              (nextUrl) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  farAway: { ...prev.farAway, coverImageUrl: nextUrl },
+                }))
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                Danh sách thành viên chi tiết (tùy chọn · {config.farAway.members.length})
+              </h4>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={syncFarAwayFromProfiles}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-500"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
-                  <RefreshCw size={13} /> Đồng bộ từ Danh bạ
+                  <RefreshCw size={12} /> Đồng bộ từ Danh bạ
                 </button>
                 <button
                   type="button"
@@ -1276,9 +1347,9 @@ export default function StagePanel() {
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3 py-2 text-xs font-black text-white hover:bg-ueh-light"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
                 >
-                  <Plus size={13} /> Thêm thủ công
+                  <Plus size={12} /> Thêm thành viên
                 </button>
               </div>
             </div>
@@ -1287,14 +1358,14 @@ export default function StagePanel() {
               {config.farAway.members.map((m) => (
                 <div
                   key={m.id}
-                  className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5"
+                  className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <img
                         src={m.avatarUrl || "/images/avatar-boy.png"}
                         alt={m.fullName}
-                        className="h-9 w-9 rounded-full object-cover ring-1 ring-slate-200"
+                        className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
                       />
                       <input
                         type="text"
@@ -1310,7 +1381,7 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-black text-slate-900"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-900"
                       />
                     </div>
                     <button
@@ -1324,7 +1395,7 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -1345,7 +1416,7 @@ export default function StagePanel() {
                         }))
                       }
                       placeholder="VD: Bay từ Úc về"
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-emerald-700"
+                      className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
                     />
                     <input
                       type="text"
@@ -1361,8 +1432,8 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      placeholder="Lời tri ân / Ghi chú"
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      placeholder="Ghi chú"
+                      className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
                     />
                   </div>
                 </div>
@@ -1371,57 +1442,65 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2b. TOP F1 */}
+        {/* 2b. TOP F1 (UPLOAD ẢNH BÌA + NHẬP THỦ CÔNG — KHÔNG TỰ LẤY TỪ DANH BẠ) */}
         {editingSection === "award_top_f1" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Trên màn hình sân khấu các hạng giải sẽ được niêm phong bí mật — bấm <strong>Bóc tem</strong> sẽ đổ trống dồn + mở tên + pháo hoa!
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={syncTopF1FromProfiles}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-400"
-                >
-                  <RefreshCw size={13} /> Đồng bộ Top F1 từ Danh bạ
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      topF1: {
-                        ...prev.topF1,
-                        winners: [
-                          ...prev.topF1.winners,
-                          {
-                            id: uid("f1"),
-                            fullName: "Tên thành viên",
-                            rank: prev.topF1.winners.length + 1,
-                            highlight: "3 bé F1",
-                            metricValue: 3,
-                          },
-                        ],
-                      },
-                    }))
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3 py-2 text-xs font-black text-white"
-                >
-                  <Plus size={13} /> Thêm hạng giải
-                </button>
+          <div className="space-y-5">
+            {renderCoverUploader(
+              "Ảnh bìa Giải thưởng Năng Suất Nhất TC4 (Top F1)",
+              "cover:top_f1",
+              config.topF1.coverImageUrl,
+              (nextUrl) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  topF1: { ...prev.topF1, coverImageUrl: nextUrl },
+                }))
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                  Danh sách giải thưởng nhập thủ công ({config.topF1.winners.length})
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Nhập trực tiếp danh sách giải đã chốt (không tự đồng bộ từ danh bạ).
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateConfig((prev) => ({
+                    ...prev,
+                    topF1: {
+                      ...prev.topF1,
+                      winners: [
+                        ...prev.topF1.winners,
+                        {
+                          id: uid("f1"),
+                          fullName: "Tên thành viên",
+                          className: "TC12",
+                          rank: prev.topF1.winners.length + 1,
+                          highlight: "3 F1",
+                          metricValue: 3,
+                        },
+                      ],
+                    },
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <Plus size={12} /> Thêm hạng giải
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {config.topF1.winners.map((w) => (
                 <div
                   key={w.id}
-                  className="space-y-2 rounded-2xl border border-amber-200/80 bg-amber-50/40 p-3.5"
+                  className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black text-amber-700">Hạng</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-500">Hạng</span>
                       <input
                         type="number"
                         min={1}
@@ -1438,7 +1517,24 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="w-12 rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-black"
+                        className="w-12 rounded-lg border border-slate-200 px-2 py-1 text-xs font-black"
+                      />
+                      <input
+                        type="text"
+                        value={w.fullName}
+                        onChange={(e) =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            topF1: {
+                              ...prev.topF1,
+                              winners: prev.topF1.winners.map((x) =>
+                                x.id === w.id ? { ...x, fullName: e.target.value } : x
+                              ),
+                            },
+                          }))
+                        }
+                        placeholder="Tên (VD: Tùng TC12)"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-900"
                       />
                     </div>
                     <button
@@ -1452,28 +1548,11 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 size={13} />
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    value={w.fullName}
-                    onChange={(e) =>
-                      updateConfig((prev) => ({
-                        ...prev,
-                        topF1: {
-                          ...prev.topF1,
-                          winners: prev.topF1.winners.map((x) =>
-                            x.id === w.id ? { ...x, fullName: e.target.value } : x
-                          ),
-                        },
-                      }))
-                    }
-                    placeholder="Họ và tên"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-black"
-                  />
                   <input
                     type="text"
                     value={w.highlight}
@@ -1488,8 +1567,8 @@ export default function StagePanel() {
                         },
                       }))
                     }
-                    placeholder="VD: 4 bé F1 siêu đáng yêu"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-amber-700"
+                    placeholder="VD: 4 F1 (boys) được ghi nhận chính thức"
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
                   />
                 </div>
               ))}
@@ -1497,49 +1576,93 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2c. THAY ĐỔI NHIỀU NHẤT VS KHÔNG THAY ĐỔI GÌ */}
+        {/* 2c. BEFORE / AFTER (ẢNH BÌA + 2 NGƯỜI THAY ĐỔI RÕ RỆT & 1 NGƯỜI KHÔNG ĐỔI) */}
         {editingSection === "award_transformation" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Gắn cặp ảnh 2011 (ngày ấy) & 2026 (bây giờ). Trên sân khấu ảnh 2026 sẽ được che lại để cả lớp đoán trước khi bấm lật!
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const newPair: TransformationPair = {
-                    id: uid("pair"),
-                    category: "most_changed",
-                    fullName: "Tên ứng viên",
-                    className: "TC10",
-                    beforeImageUrl: "",
-                    beforeLabel: "2011 • Thời sinh viên",
-                    afterImageUrl: "",
-                    afterLabel: "2026 • Hiện tại",
-                    funCaption: "",
-                  };
-                  updateConfig((prev) => ({
-                    ...prev,
-                    transformation: {
-                      ...prev.transformation,
-                      pairs: [...prev.transformation.pairs, newPair],
-                    },
-                  }));
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3.5 py-2 text-xs font-black text-white"
-              >
-                <Plus size={14} /> Thêm cặp ảnh Before / After
-              </button>
+          <div className="space-y-5">
+            {renderCoverUploader(
+              "Ảnh bìa bảng giải Thay Đổi Nhiều Nhất, Ít Nhất",
+              "cover:transformation",
+              config.transformation.coverImageUrl,
+              (nextUrl) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  transformation: { ...prev.transformation, coverImageUrl: nextUrl },
+                }))
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                  Các cặp ảnh Before / After (mặc định 2 thay đổi rõ rệt · 1 không thay đổi)
+                </h4>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newPair: TransformationPair = {
+                      id: uid("pair"),
+                      category: "most_changed",
+                      fullName: "Người thay đổi rõ rệt",
+                      className: "TC10",
+                      beforeImageUrl: "",
+                      beforeLabel: "2011 • Thời sinh viên",
+                      afterImageUrl: "",
+                      afterLabel: "2026 • Hiện tại",
+                      funCaption: "",
+                    };
+                    updateConfig((prev) => ({
+                      ...prev,
+                      transformation: {
+                        ...prev.transformation,
+                        pairs: [...prev.transformation.pairs, newPair],
+                      },
+                    }));
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                >
+                  <Plus size={12} /> + Thay đổi rõ rệt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newPair: TransformationPair = {
+                      id: uid("pair"),
+                      category: "unchanged",
+                      fullName: "Người không thay đổi",
+                      className: "TC12",
+                      beforeImageUrl: "",
+                      beforeLabel: "2011 • Thời sinh viên",
+                      afterImageUrl: "",
+                      afterLabel: "2026 • Hiện tại",
+                      funCaption: "",
+                    };
+                    updateConfig((prev) => ({
+                      ...prev,
+                      transformation: {
+                        ...prev.transformation,
+                        pairs: [...prev.transformation.pairs, newPair],
+                      },
+                    }));
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  <Plus size={12} /> + Không thay đổi
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-4">
-              {config.transformation.pairs.map((pair) => (
+            <div className="space-y-3">
+              {config.transformation.pairs.map((pair, idx) => (
                 <div
                   key={pair.id}
-                  className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
+                        #{idx + 1}
+                      </span>
                       <select
                         value={pair.category}
                         onChange={(e) =>
@@ -1558,10 +1681,10 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-black text-violet-800"
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800"
                       >
-                        <option value="most_changed">🦋 Thay đổi nhiều nhất</option>
-                        <option value="unchanged">🧊 Không thay đổi gì</option>
+                        <option value="most_changed">Thay đổi rõ rệt</option>
+                        <option value="unchanged">Không thay đổi</option>
                       </select>
                       <input
                         type="text"
@@ -1578,7 +1701,7 @@ export default function StagePanel() {
                           }))
                         }
                         placeholder="Họ và tên"
-                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-black"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold"
                       />
                       <input
                         type="text"
@@ -1594,8 +1717,8 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        placeholder="Câu bình luận hài hước..."
-                        className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                        placeholder="Ghi chú hài hước..."
+                        className="min-w-[200px] flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs"
                       />
                     </div>
                     <button
@@ -1609,9 +1732,9 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
 
@@ -1667,20 +1790,31 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2d. TEAM ĐỘC THÂN VUI TÍNH TC4 */}
+        {/* 2d. TEAM ĐỘC THÂN (CÓ ẢNH BÌA) */}
         {editingSection === "team_singles" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Đồng bộ từ Danh bạ (những bạn chọn Độc thân), sau đó Admin duyệt & chỉnh slogan vui trước khi chiếu.
-              </p>
+          <div className="space-y-5">
+            {renderCoverUploader(
+              "Ảnh bìa Team Độc Thân Yêu Đời TC4",
+              "cover:singles",
+              config.singles.coverImageUrl,
+              (nextUrl) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  singles: { ...prev.singles, coverImageUrl: nextUrl },
+                }))
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                Hồ sơ chi tiết từng bạn (tùy chọn · {config.singles.members.length})
+              </h4>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={syncSinglesFromProfiles}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-pink-600 px-3 py-2 text-xs font-black text-white hover:bg-pink-500"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
-                  <RefreshCw size={13} /> Đồng bộ Team Độc thân
+                  <RefreshCw size={12} /> Đồng bộ từ Danh bạ
                 </button>
                 <button
                   type="button"
@@ -1701,9 +1835,9 @@ export default function StagePanel() {
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3 py-2 text-xs font-black text-white"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
                 >
-                  <Plus size={13} /> Thêm thủ công
+                  <Plus size={12} /> Thêm thủ công
                 </button>
               </div>
             </div>
@@ -1712,14 +1846,14 @@ export default function StagePanel() {
               {config.singles.members.map((m) => (
                 <div
                   key={m.id}
-                  className="space-y-2 rounded-2xl border border-pink-200/70 bg-pink-50/30 p-3.5"
+                  className="space-y-2 rounded-xl border border-slate-200 bg-white p-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <img
                         src={m.avatarUrl || "/images/avatar-girl.png"}
                         alt={m.fullName}
-                        className="h-9 w-9 rounded-full object-cover ring-1 ring-pink-200"
+                        className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
                       />
                       <input
                         type="text"
@@ -1735,7 +1869,7 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-black"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold"
                       />
                     </div>
                     <button
@@ -1749,7 +1883,7 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 size={13} />
                     </button>
@@ -1768,8 +1902,8 @@ export default function StagePanel() {
                         },
                       }))
                     }
-                    placeholder="Slogan giới thiệu vui tính..."
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs italic"
+                    placeholder="Slogan giới thiệu..."
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs italic"
                   />
                 </div>
               ))}
@@ -1777,20 +1911,20 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2e. SINH NHẬT MEM THÁNG 12 */}
+        {/* 2e. SINH NHẬT MEM THÁNG 12 (GIỮ NGUYÊN CHỨC NĂNG) */}
         {editingSection === "birthday_dec" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Tự lọc tất cả thành viên sinh tháng 12 từ Danh bạ. Trên sân khấu có bánh kem 3 nến thổi tắt trực tiếp + pháo hoa + giai điệu Happy Birthday!
+              <p className="text-xs text-slate-500">
+                Tự lọc thành viên sinh tháng 12 từ Danh bạ. Trên sân khấu có bánh kem thổi nến + pháo hoa + Happy Birthday.
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={syncBirthdayDecFromProfiles}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500 px-3 py-2 text-xs font-black text-white hover:bg-rose-400"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
-                  <RefreshCw size={13} /> Đồng bộ Sinh nhật T12
+                  <RefreshCw size={12} /> Đồng bộ Sinh nhật T12
                 </button>
                 <button
                   type="button"
@@ -1811,9 +1945,9 @@ export default function StagePanel() {
                       },
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3 py-2 text-xs font-black text-white"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
                 >
-                  <Plus size={13} /> Thêm thủ công
+                  <Plus size={12} /> Thêm thủ công
                 </button>
               </div>
             </div>
@@ -1831,7 +1965,7 @@ export default function StagePanel() {
                     birthdayDec: { ...prev.birthdayDec, wishMessage: e.target.value },
                   }))
                 }
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
               />
             </div>
 
@@ -1839,13 +1973,13 @@ export default function StagePanel() {
               {config.birthdayDec.members.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200/70 bg-rose-50/40 p-3"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <img
                       src={m.avatarUrl || "/images/avatar-girl.png"}
                       alt={m.fullName}
-                      className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-rose-300"
+                      className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
                     />
                     <div className="min-w-0 space-y-1">
                       <input
@@ -1862,7 +1996,7 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="w-full rounded border border-slate-200 bg-white px-2 py-0.5 text-xs font-black"
+                        className="w-full rounded border border-slate-200 px-2 py-0.5 text-xs font-bold"
                       />
                       <input
                         type="text"
@@ -1879,7 +2013,7 @@ export default function StagePanel() {
                           }))
                         }
                         placeholder="VD: 15/12"
-                        className="w-24 rounded border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-600"
+                        className="w-24 rounded border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-ueh"
                       />
                     </div>
                   </div>
@@ -1894,7 +2028,7 @@ export default function StagePanel() {
                         },
                       }))
                     }
-                    className="rounded-lg bg-white p-1.5 text-rose-600 hover:bg-rose-100"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                   >
                     <Trash2 size={13} />
                   </button>
@@ -1904,12 +2038,12 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2f. VIDEO CÁC BẠN Ở XA KHÔNG VỀ ĐƯỢC */}
+        {/* 2f. VIDEO BẠN Ở XA */}
         {editingSection === "remote_wishes_video" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Thêm từng video lời chúc của các bạn ở xa (hỗ trợ link YouTube ẩn, Upload Cloud kín hoặc Nạp file MP4 từ máy tính).
+              <p className="text-xs text-slate-500">
+                Thêm từng video lời chúc của các bạn ở xa (YouTube ẩn, Upload Cloud kín hoặc Nạp file MP4 từ máy tính).
               </p>
               <button
                 type="button"
@@ -1930,9 +2064,9 @@ export default function StagePanel() {
                     },
                   }));
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3.5 py-2 text-xs font-black text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
               >
-                <Plus size={14} /> Thêm video chia sẻ
+                <Plus size={12} /> Thêm video chia sẻ
               </button>
             </div>
 
@@ -1940,12 +2074,12 @@ export default function StagePanel() {
               {config.remoteWishes.videos.map((v, idx) => (
                 <div
                   key={v.id}
-                  className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-cyan-600 px-2 py-0.5 text-[11px] font-black text-white">
-                        Video #{idx + 1}
+                      <span className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
+                        #{idx + 1}
                       </span>
                       <input
                         type="text"
@@ -1962,7 +2096,7 @@ export default function StagePanel() {
                           }))
                         }
                         placeholder="Tên người gửi"
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-black"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold"
                       />
                       <input
                         type="text"
@@ -1978,8 +2112,8 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        placeholder="Đang ở đâu? (VD: California, Mỹ)"
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-cyan-700"
+                        placeholder="Đang ở đâu?"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
                       />
                     </div>
                     <button
@@ -1993,9 +2127,9 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
 
@@ -2014,7 +2148,7 @@ export default function StagePanel() {
                       }))
                     }
                     placeholder="Lời nhắn hiển thị dưới video..."
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs italic"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs italic"
                   />
 
                   <MediaPickerField
@@ -2045,12 +2179,12 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2g. GAME ĐOÁN TÊN NHẬN THƯỞNG */}
+        {/* 2g. GAME ĐOÁN TÊN */}
         {editingSection === "game_guess_name" && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                Mỗi vòng gồm 1 bức ảnh kỷ niệm và danh sách tên đáp án (mỗi dòng 1 tên). Lúc chơi có đồng hồ đếm ngược, nút Lộ đáp án & hiệu ứng âm thanh Đúng/Sai!
+              <p className="text-xs text-slate-500">
+                Mỗi vòng gồm 1 ảnh kỷ niệm và danh sách tên đáp án (mỗi dòng 1 tên).
               </p>
               <button
                 type="button"
@@ -2071,22 +2205,22 @@ export default function StagePanel() {
                     },
                   }));
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-3.5 py-2 text-xs font-black text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
               >
-                <Plus size={14} /> Thêm vòng chơi
+                <Plus size={12} /> Thêm vòng chơi
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {config.guessGame.rounds.map((r, idx) => (
                 <div
                   key={r.id}
-                  className="space-y-3 rounded-2xl border border-indigo-200/70 bg-indigo-50/30 p-4"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[11px] font-black text-white">
-                        Vòng #{idx + 1}
+                      <span className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
+                        Vòng {idx + 1}
                       </span>
                       <input
                         type="text"
@@ -2102,10 +2236,10 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-black"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold"
                       />
-                      <label className="flex items-center gap-1 text-xs font-bold text-slate-600">
-                        <span>Đếm ngược (giây):</span>
+                      <label className="flex items-center gap-1 text-xs font-semibold text-slate-600">
+                        <span>Giây:</span>
                         <input
                           type="number"
                           min={10}
@@ -2124,7 +2258,7 @@ export default function StagePanel() {
                               },
                             }))
                           }
-                          className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-black"
+                          className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold"
                         />
                       </label>
                     </div>
@@ -2139,14 +2273,14 @@ export default function StagePanel() {
                           },
                         }))
                       }
-                      className="rounded-lg bg-rose-50 p-1.5 text-rose-600"
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       <MediaPickerField
                         label="Bức ảnh cần đoán tên"
                         accept="image/*"
@@ -2184,7 +2318,7 @@ export default function StagePanel() {
                             }));
                           })
                         }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
                       >
                         <ImageIcon size={12} /> Chọn ảnh từ Thư viện web
                       </button>
@@ -2202,14 +2336,14 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        placeholder="Gợi ý (VD: Ảnh chụp tại Đà Lạt năm 2010)"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                        placeholder="Gợi ý cho người chơi..."
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
                       />
                     </div>
 
                     <div>
                       <label className="mb-1 block text-xs font-bold text-slate-700">
-                        Danh sách đáp án tên trong ảnh (mỗi dòng 1 tên)
+                        Đáp án tên trong ảnh (mỗi dòng 1 tên)
                       </label>
                       <textarea
                         rows={5}
@@ -2234,7 +2368,7 @@ export default function StagePanel() {
                           }))
                         }
                         placeholder={"Nguyễn Văn A\nTrần Thị B\nLê Văn C"}
-                        className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-800"
+                        className="w-full rounded-lg border border-slate-200 p-3 text-xs font-semibold text-slate-800"
                       />
                     </div>
                   </div>
@@ -2244,19 +2378,19 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* Bottom Save Footer */}
+        {/* BOTTOM SAVE BAR */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
             <CheckCircle2 size={14} className="text-emerald-600" />
-            Dữ liệu cấu hình & media upload được lưu trong bucket kín <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">alumni-private</code> (người ngoài không xem được).
+            Lưu kín trong bucket <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">alumni-private</code> (chỉ Admin truy cập).
           </p>
           <button
             type="button"
             disabled={saving}
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-2 rounded-xl bg-ueh px-5 py-2.5 text-xs font-black text-white shadow-sm hover:bg-ueh-light disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-ueh px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-ueh-light disabled:opacity-60"
           >
-            {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             <span>{saving ? "Đang lưu..." : "Lưu tất cả thay đổi"}</span>
           </button>
         </div>
@@ -2265,9 +2399,9 @@ export default function StagePanel() {
       {/* GALLERY PICKER OVERLAY */}
       {galleryPickerTarget && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h3 className="text-sm font-black text-ueh">Chọn ảnh từ Thư viện Kỷ niệm của website</h3>
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+              <h3 className="text-sm font-black text-slate-900">Chọn ảnh từ Thư viện Kỷ niệm</h3>
               <button
                 type="button"
                 onClick={() => setGalleryPickerTarget(null)}
@@ -2295,7 +2429,7 @@ export default function StagePanel() {
                         galleryPickerTarget.onPick(item.image_url, item.title);
                         setGalleryPickerTarget(null);
                       }}
-                      className="group overflow-hidden rounded-xl border border-slate-200 text-left transition hover:border-ueh hover:shadow-md"
+                      className="group overflow-hidden rounded-xl border border-slate-200 text-left transition hover:border-ueh"
                     >
                       <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                         <img
@@ -2318,7 +2452,7 @@ export default function StagePanel() {
         </div>
       )}
 
-      {/* FULLSCREEN STAGE PRESENTER (Native <dialog> top-layer) */}
+      {/* FULLSCREEN STAGE PRESENTER */}
       <StagePresenter
         open={presenterOpen}
         initialSection={presenterSection}
