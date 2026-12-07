@@ -31,6 +31,14 @@ export interface PolaroidFrame {
   videoEndSec?: number | null; // optional end timestamp (seconds) for embedded video
 }
 
+export interface MemoryChapter {
+  id: string;
+  title: string; // VD: "Hội trại sinh viên Suối Tiên"
+  timeLabel: string; // Mốc thời gian của bộ ảnh, VD: "2008 • Năm nhất K33"
+  description?: string;
+  items: PolaroidFrame[];
+}
+
 export interface AwardNominee {
   id: string;
   profileId?: string;
@@ -93,13 +101,14 @@ export interface StageConfig {
   eventSubtitle: string;
   audio: Record<StageSectionId, SectionAudioConfig>;
 
-  // 1. Giảng đường: Banner + Polaroid Auto-Slide
+  // 1. Giảng đường: Dòng Ký Ức 15 Năm (Các bộ ảnh/video theo thư mục & mốc thời gian)
   lecture: {
     bannerTitle: string;
     bannerSubtitle: string;
     bannerImageUrl: string;
     autoSlideEnabled: boolean;
     slideIntervalSec: number;
+    chapters: MemoryChapter[];
     frames: PolaroidFrame[];
   };
 
@@ -177,9 +186,9 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
     id: "lecture_polaroid",
     code: "1",
     venue: "lecture",
-    label: "Banner & Polaroid 15 Năm",
-    shortLabel: "Polaroid Giảng đường",
-    description: "Banner chào mừng + khung Polaroid ảnh/video tự động trượt qua các mốc thời gian kèm ghi chú & nhạc nền.",
+    label: "Dòng Ký Ức 15 Năm",
+    shortLabel: "Dòng Ký Ức 15 Năm",
+    description: "6 bộ ảnh/video ký ức theo từng mốc thời gian kèm ghi chú & nhạc nền (tự tắt nhạc khi chiếu video).",
     accent: "from-amber-500 to-orange-500",
   },
   {
@@ -258,14 +267,71 @@ const DEFAULT_AUDIO_ITEM: SectionAudioConfig = {
   fadeOutSec: 2,
 };
 
+export const MEMORY_TIME_PRESETS = [
+  "2007 • Năm nhất K33",
+  "2008 • Hội trại K33",
+  "2009 • Mùa hè thanh xuân",
+  "2010 • Đêm hội TC4",
+  "2007 – 2011 • Giảng đường UEH",
+  "2011 • Ngày tốt nghiệp",
+  "2011 – 2026 • 15 năm qua",
+] as const;
+
+export function createDefaultMemoryChapters(): MemoryChapter[] {
+  return [
+    {
+      id: "ch-suoi-tien",
+      title: "Hội trại sinh viên Suối Tiên",
+      timeLabel: "2008 • Năm nhất K33",
+      description: "Những ngày đầu bỡ ngỡ cùng nhau cháy hết mình tại hội trại sinh viên.",
+      items: [],
+    },
+    {
+      id: "ch-phan-thiet",
+      title: "Cắm trại Phan Thiết",
+      timeLabel: "2009 • Mùa hè thanh xuân",
+      description: "Biển xanh, cát trắng, lửa trại và những tiếng cười khó quên của đại gia đình TC4.",
+      items: [],
+    },
+    {
+      id: "ch-giang-duong",
+      title: "Giảng đường TC4",
+      timeLabel: "2007 – 2011 • Giảng đường UEH",
+      description: "Những tiết học, bài thuyết trình và hàng ghế giảng đường Cơ sở B thân thương.",
+      items: [],
+    },
+    {
+      id: "ch-night-gala",
+      title: "Đêm Night Gala TC4",
+      timeLabel: "2010 • Đêm hội bùng nổ",
+      description: "Ánh đèn sân khấu, văn nghệ cây nhà lá vườn và những khoảnh khắc rực rỡ nhất.",
+      items: [],
+    },
+    {
+      id: "ch-tot-nghiep",
+      title: "Ngày tốt nghiệp",
+      timeLabel: "2011 • Lễ trao bằng Cử nhân",
+      description: "Khoảnh khắc tung nón cử nhân, khép lại thời sinh viên và hẹn ngày hội ngộ.",
+      items: [],
+    },
+    {
+      id: "ch-15-nam",
+      title: "15 năm qua",
+      timeLabel: "2011 – 2026 • Hành trình trưởng thành",
+      description: "Chặng đường 15 năm trưởng thành, gắn kết và trở về hội ngộ cùng nhau hôm nay.",
+      items: [],
+    },
+  ];
+}
+
 export function createDefaultStageConfig(): StageConfig {
   return {
-    version: 2,
+    version: 3,
     updatedAt: new Date().toISOString(),
     eventTitle: "TCDN4 K33 UEH • 15 NĂM HỘI NGỘ",
     eventSubtitle: "2011 – 2026 • Trở về thanh xuân, gắn kết tương lai",
     audio: {
-      lecture_polaroid: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền Giảng đường (nhẹ nhàng)" },
+      lecture_polaroid: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền Dòng Ký Ức 15 Năm" },
       gala_journey_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc intro Hành trình 15 năm", loop: false },
       award_far_away: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc trao giải Team từ xa" },
       award_top_f1: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc trao giải Năng suất F1" },
@@ -275,49 +341,13 @@ export function createDefaultStageConfig(): StageConfig {
       remote_wishes_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền lời chúc từ xa" },
     },
     lecture: {
-      bannerTitle: "CHÀO MỪNG TRỞ LẠI GIẢNG ĐƯỜNG UEH",
-      bannerSubtitle: "TCDN4 K33 • 15 Năm Một Chặng Đường Thanh Xuân (2011 – 2026)",
+      bannerTitle: "DÒNG KÝ ỨC 15 NĂM TCDN4 K33",
+      bannerSubtitle: "Hành trình từ giảng đường UEH đến ngày hội ngộ (2011 – 2026)",
       bannerImageUrl: "/images/ueh-group.jpg",
       autoSlideEnabled: true,
-      slideIntervalSec: 6,
-      frames: [
-        {
-          id: "frame-1",
-          mediaType: "image",
-          mediaUrl: "/images/ueh-group.jpg",
-          milestone: "2007 • Ngày đầu nhập học K33",
-          caption: "Lần đầu gặp nhau tại giảng đường UEH — còn bỡ ngỡ mà đã rộn ràng tiếng cười!",
-          tiltDeg: -2.5,
-          durationSec: 6,
-        },
-        {
-          id: "frame-2",
-          mediaType: "image",
-          mediaUrl: "/images/banner-1.png",
-          milestone: "2009 • Những mùa thi & dã ngoại",
-          caption: "Cày bài thuyết trình Tài chính doanh nghiệp xuyên đêm rồi rủ nhau đi ăn vặt.",
-          tiltDeg: 2,
-          durationSec: 6,
-        },
-        {
-          id: "frame-3",
-          mediaType: "image",
-          mediaUrl: "/images/banner-2.png",
-          milestone: "2011 • Lễ Tốt nghiệp rực rỡ",
-          caption: "Tung nón cử nhân, ôm nhau hẹn ngày gặp lại sau 15 năm!",
-          tiltDeg: -1.8,
-          durationSec: 6,
-        },
-        {
-          id: "frame-4",
-          mediaType: "image",
-          mediaUrl: "/images/banner-3.png",
-          milestone: "2026 • 15 Năm Hội Ngộ TCDN4",
-          caption: "Chào mừng cả nhà trở về mái trường xưa — thanh xuân vẫn còn nguyên vẹn!",
-          tiltDeg: 2.2,
-          durationSec: 6,
-        },
-      ],
+      slideIntervalSec: 5,
+      chapters: createDefaultMemoryChapters(),
+      frames: [],
     },
     galaJourney: {
       title: "HÀNH TRÌNH 15 NĂM TCDN4 K33",
@@ -448,6 +478,16 @@ export function mergeStageConfig(raw: Partial<StageConfig> | null | undefined): 
     lecture: {
       ...def.lecture,
       ...(raw.lecture || {}),
+      chapters:
+        Array.isArray(raw.lecture?.chapters) && raw.lecture.chapters.length > 0
+          ? raw.lecture.chapters.map((ch, i) => ({
+              id: ch.id || `ch-${i + 1}`,
+              title: ch.title || `Bộ ảnh #${i + 1}`,
+              timeLabel: ch.timeLabel || "",
+              description: ch.description || "",
+              items: Array.isArray(ch.items) ? ch.items : [],
+            }))
+          : def.lecture.chapters,
       frames: Array.isArray(raw.lecture?.frames) ? raw.lecture.frames : def.lecture.frames,
     },
     galaJourney: {

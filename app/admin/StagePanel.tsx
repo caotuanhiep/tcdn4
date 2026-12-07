@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
   Award,
   Baby,
   Cake,
@@ -11,7 +9,6 @@ import {
   CheckCircle2,
   Clapperboard,
   Film,
-  FolderOpen,
   Heart,
   Loader2,
   Lock,
@@ -32,14 +29,11 @@ import { useAlumniData } from "@/components/AlumniDataProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   createDefaultStageConfig,
-  formatSecToTime,
   isDecemberBirthday,
   mergeStageConfig,
-  parseTimeToSec,
   STAGE_SECTIONS,
   type AwardNominee,
   type BirthdayMember,
-  type PolaroidFrame,
   type RemoteWishVideo,
   type SingleMemberCard,
   type StageConfig,
@@ -48,6 +42,7 @@ import {
 } from "@/lib/stage";
 import MediaPickerField from "./stage/MediaPickerField";
 import AudioTrimEditor from "./stage/AudioTrimEditor";
+import MemoryChaptersEditor from "./stage/MemoryChaptersEditor";
 import StagePresenter from "./stage/StagePresenter";
 
 interface GalleryQuickItem {
@@ -378,11 +373,16 @@ export default function StagePanel() {
       const hasMusic = Boolean(localOverrides[`audio:${id}`] || config.audio[id]?.musicUrl);
       switch (id) {
         case "lecture_polaroid": {
-          const imgs = config.lecture.frames.filter((f) => f.mediaType === "image").length;
-          const vids = config.lecture.frames.filter((f) => f.mediaType === "video").length;
+          const allChapterItems = (config.lecture.chapters || []).flatMap((c) => c.items || []);
+          const sourceItems =
+            allChapterItems.length > 0 ? allChapterItems : config.lecture.frames || [];
+          const imgs = sourceItems.filter((f) => f.mediaType === "image").length;
+          const vids = sourceItems.filter((f) => f.mediaType === "video").length;
+          const activeFolders = (config.lecture.chapters || []).filter((c) => c.items.length > 0).length;
           return {
-            summary: `${imgs} ảnh${vids > 0 ? ` · ${vids} video` : ""}`,
-            hasCover: Boolean(localOverrides["lecture:banner"] || config.lecture.bannerImageUrl),
+            summary: `${activeFolders}/${(config.lecture.chapters || []).length} bộ · ${imgs} ảnh${
+              vids > 0 ? ` · ${vids} video` : ""
+            }`,
             hasMusic,
           };
         }
@@ -853,519 +853,22 @@ export default function StagePanel() {
           />
         </div>
 
-        {/* 1. GIẢNG ĐƯỜNG: POLAROID CLOTHESLINE (ẢNH + CHÈN VIDEO NGẮN TỰ ĐỘNG CHẠY) */}
+        {/* 1. DÒNG KÝ ỨC 15 NĂM (QUẢN LÝ THEO BỘ ẢNH / THƯ MỤC & MỐC THỜI GIAN) */}
         {editingSection === "lecture_polaroid" && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Tiêu đề Banner mở đầu
-                </label>
-                <input
-                  type="text"
-                  value={config.lecture.bannerTitle}
-                  onChange={(e) =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      lecture: { ...prev.lecture, bannerTitle: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Dòng phụ Banner
-                </label>
-                <input
-                  type="text"
-                  value={config.lecture.bannerSubtitle}
-                  onChange={(e) =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      lecture: { ...prev.lecture, bannerSubtitle: e.target.value },
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                />
-              </div>
-              <div>
-                <MediaPickerField
-                  label="Ảnh nền Banner chào mừng"
-                  accept="image/*"
-                  kind="image"
-                  value={config.lecture.bannerImageUrl}
-                  overrideKey="lecture:banner"
-                  localOverrideUrl={localOverrides["lecture:banner"]}
-                  localFileName={localFileNames["lecture:banner"]}
-                  onChangeUrl={(url) =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      lecture: { ...prev.lecture, bannerImageUrl: url },
-                    }))
-                  }
-                  onSetLocalOverride={(k, blob, name) => handleSetLocalOverride(k, blob, name)}
-                  onClearLocalOverride={handleClearLocalOverride}
-                />
-              </div>
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex-1">
-                  <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Thời gian dừng mỗi khung Ảnh (giây)
-                  </label>
-                  <input
-                    type="number"
-                    min={3}
-                    max={30}
-                    value={config.lecture.slideIntervalSec}
-                    onChange={(e) =>
-                      updateConfig((prev) => ({
-                        ...prev,
-                        lecture: {
-                          ...prev.lecture,
-                          slideIntervalSec: Math.max(3, Number(e.target.value) || 6),
-                        },
-                      }))
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
-                  />
-                </div>
-                <label className="flex items-center gap-2 pb-2 text-xs font-bold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={config.lecture.autoSlideEnabled}
-                    onChange={(e) =>
-                      updateConfig((prev) => ({
-                        ...prev,
-                        lecture: { ...prev.lecture, autoSlideEnabled: e.target.checked },
-                      }))
-                    }
-                    className="h-4 w-4 rounded accent-ueh"
-                  />
-                  Tự chạy Ảnh → Video → Ảnh
-                </label>
-              </div>
-            </div>
-
-            {/* Sequence Overview + Separate Add Image & Insert Video buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-black text-slate-900">
-                  Chuỗi khung Polaroid ({config.lecture.frames.length} mục)
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Sắp xếp xen kẽ Ảnh và Video theo ý muốn bằng mũi tên ↑/↓. Khi chạy tới Video, hệ thống tự hạ nhỏ nhạc nền, phát hết video rồi tự trượt tiếp sang Ảnh!
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextIdx = config.lecture.frames.length + 1;
-                    const newFrame: PolaroidFrame = {
-                      id: uid("frame"),
-                      mediaType: "image",
-                      mediaUrl: "",
-                      milestone: `Mốc ảnh #${nextIdx}`,
-                      caption: "",
-                      tiltDeg: nextIdx % 2 === 0 ? 2.4 : -2.4,
-                      durationSec: config.lecture.slideIntervalSec || 6,
-                    };
-                    updateConfig((prev) => ({
-                      ...prev,
-                      lecture: { ...prev.lecture, frames: [...prev.lecture.frames, newFrame] },
-                    }));
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-                >
-                  <Camera size={13} className="text-ueh-orange" /> + Thêm khung Ảnh
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextIdx = config.lecture.frames.length + 1;
-                    const newVideoFrame: PolaroidFrame = {
-                      id: uid("vidframe"),
-                      mediaType: "video",
-                      mediaUrl: "",
-                      milestone: `Video kỷ niệm #${nextIdx}`,
-                      caption: "Clip kỷ niệm thời sinh viên TCDN4",
-                      tiltDeg: 0,
-                    };
-                    updateConfig((prev) => ({
-                      ...prev,
-                      lecture: {
-                        ...prev.lecture,
-                        frames: [...prev.lecture.frames, newVideoFrame],
-                      },
-                    }));
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-2 text-xs font-bold text-white hover:bg-ueh-light"
-                >
-                  <Film size={13} /> + Chèn Video ngắn
-                </button>
-              </div>
-            </div>
-
-            {/* Visual Sequence Preview Strip */}
-            {config.lecture.frames.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600 no-scrollbar">
-                <span className="shrink-0 rounded bg-slate-200 px-2 py-0.5 text-slate-700">
-                  Banner
-                </span>
-                {config.lecture.frames.map((f, i) => (
-                  <span key={f.id} className="inline-flex shrink-0 items-center gap-1.5">
-                    <span className="text-slate-400">→</span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 ${
-                        f.mediaType === "video"
-                          ? "bg-ueh text-white"
-                          : "bg-white text-slate-700 ring-1 ring-slate-200"
-                      }`}
-                    >
-                      {f.mediaType === "video" ? <Film size={10} /> : <Camera size={10} />}
-                      {f.milestone || `#${i + 1}`}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {config.lecture.frames.map((frame, idx) => {
-                const previewUrl = localOverrides[`lecture:frame:${frame.id}`] || frame.mediaUrl;
-                const isVideo = frame.mediaType === "video";
-                return (
-                  <div
-                    key={frame.id}
-                    className={`grid grid-cols-1 gap-4 rounded-xl border p-4 md:grid-cols-12 ${
-                      isVideo
-                        ? "border-ueh/35 bg-slate-50/90"
-                        : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    {/* Preview */}
-                    <div className="flex flex-col gap-2 md:col-span-3">
-                      <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-900">
-                        {previewUrl ? (
-                          isVideo ? (
-                            <video src={previewUrl} muted className="h-full w-full object-cover" />
-                          ) : (
-                            <img
-                              src={previewUrl}
-                              alt={frame.milestone}
-                              className="h-full w-full object-cover"
-                            />
-                          )
-                        ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs text-slate-400">
-                            {isVideo ? <Film size={20} /> : <Camera size={20} />}
-                            <span>{isVideo ? "Chưa gắn video" : "Chưa gắn ảnh"}</span>
-                          </div>
-                        )}
-                      </div>
-                      {!isVideo && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void openGalleryPicker((url, title) => {
-                              updateConfig((prev) => ({
-                                ...prev,
-                                lecture: {
-                                  ...prev.lecture,
-                                  frames: prev.lecture.frames.map((f) =>
-                                    f.id === frame.id
-                                      ? {
-                                          ...f,
-                                          mediaType: "image",
-                                          mediaUrl: url,
-                                          caption: f.caption || title || "",
-                                        }
-                                      : f
-                                  ),
-                                },
-                              }));
-                            })
-                          }
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-                        >
-                          <FolderOpen size={12} /> Chọn từ Thư viện web
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Controls */}
-                    <div className="space-y-3 md:col-span-9">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
-                            #{idx + 1}
-                          </span>
-                          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateConfig((prev) => ({
-                                  ...prev,
-                                  lecture: {
-                                    ...prev.lecture,
-                                    frames: prev.lecture.frames.map((f) =>
-                                      f.id === frame.id ? { ...f, mediaType: "image" } : f
-                                    ),
-                                  },
-                                }))
-                              }
-                              className={`rounded-md px-2.5 py-1 ${
-                                !isVideo ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500"
-                              }`}
-                            >
-                              Ảnh Polaroid
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateConfig((prev) => ({
-                                  ...prev,
-                                  lecture: {
-                                    ...prev.lecture,
-                                    frames: prev.lecture.frames.map((f) =>
-                                      f.id === frame.id ? { ...f, mediaType: "video" } : f
-                                    ),
-                                  },
-                                }))
-                              }
-                              className={`rounded-md px-2.5 py-1 ${
-                                isVideo ? "bg-ueh text-white shadow-2xs" : "text-slate-500"
-                              }`}
-                            >
-                              Video chèn giữa
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() =>
-                              updateConfig((prev) => {
-                                const arr = [...prev.lecture.frames];
-                                [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
-                                return { ...prev, lecture: { ...prev.lecture, frames: arr } };
-                              })
-                            }
-                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
-                            title="Di chuyển lên"
-                          >
-                            <ArrowUp size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === config.lecture.frames.length - 1}
-                            onClick={() =>
-                              updateConfig((prev) => {
-                                const arr = [...prev.lecture.frames];
-                                [arr[idx + 1], arr[idx]] = [arr[idx], arr[idx + 1]];
-                                return { ...prev, lecture: { ...prev.lecture, frames: arr } };
-                              })
-                            }
-                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
-                            title="Di chuyển xuống"
-                          >
-                            <ArrowDown size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateConfig((prev) => ({
-                                ...prev,
-                                lecture: {
-                                  ...prev.lecture,
-                                  frames: prev.lecture.frames.filter((f) => f.id !== frame.id),
-                                },
-                              }))
-                            }
-                            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:border-rose-200 hover:text-rose-600"
-                            title="Xóa khung"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-xs font-bold text-slate-700">
-                            Mốc thời gian / Tiêu đề
-                          </label>
-                          <input
-                            type="text"
-                            value={frame.milestone}
-                            onChange={(e) =>
-                              updateConfig((prev) => ({
-                                ...prev,
-                                lecture: {
-                                  ...prev.lecture,
-                                  frames: prev.lecture.frames.map((f) =>
-                                    f.id === frame.id ? { ...f, milestone: e.target.value } : f
-                                  ),
-                                },
-                              }))
-                            }
-                            placeholder="VD: 2009 • Clip văn nghệ K33"
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-xs font-bold text-slate-700">
-                            Ghi chú hiển thị dưới khung
-                          </label>
-                          <input
-                            type="text"
-                            value={frame.caption}
-                            onChange={(e) =>
-                              updateConfig((prev) => ({
-                                ...prev,
-                                lecture: {
-                                  ...prev.lecture,
-                                  frames: prev.lecture.frames.map((f) =>
-                                    f.id === frame.id ? { ...f, caption: e.target.value } : f
-                                  ),
-                                },
-                              }))
-                            }
-                            placeholder="Ghi chú ngắn gọn..."
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                          />
-                        </div>
-                      </div>
-
-                      <MediaPickerField
-                        label={
-                          isVideo
-                            ? "Video ngắn chèn vào chuỗi (MP4 / Link YouTube / Nạp từ máy)"
-                            : "Ảnh Polaroid"
-                        }
-                        accept={isVideo ? "video/*" : "image/*,video/*"}
-                        kind={frame.mediaType}
-                        value={frame.mediaUrl}
-                        overrideKey={`lecture:frame:${frame.id}`}
-                        localOverrideUrl={localOverrides[`lecture:frame:${frame.id}`]}
-                        localFileName={localFileNames[`lecture:frame:${frame.id}`]}
-                        onChangeUrl={(url, detected) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            lecture: {
-                              ...prev.lecture,
-                              frames: prev.lecture.frames.map((f) =>
-                                f.id === frame.id
-                                  ? { ...f, mediaUrl: url, mediaType: detected || f.mediaType }
-                                  : f
-                              ),
-                            },
-                          }))
-                        }
-                        onSetLocalOverride={(k, blob, name, detected) => {
-                          handleSetLocalOverride(k, blob, name);
-                          if (detected) {
-                            updateConfig((prev) => ({
-                              ...prev,
-                              lecture: {
-                                ...prev.lecture,
-                                frames: prev.lecture.frames.map((f) =>
-                                  f.id === frame.id ? { ...f, mediaType: detected } : f
-                                ),
-                              },
-                            }));
-                          }
-                        }}
-                        onClearLocalOverride={handleClearLocalOverride}
-                      />
-
-                      {/* Timing controls: Video start->end trim OR per-image slide duration */}
-                      {isVideo ? (
-                        <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              Chạy từ giây (mm:ss)
-                            </label>
-                            <input
-                              type="text"
-                              defaultValue={formatSecToTime(frame.videoStartSec)}
-                              key={`vs-${frame.id}-${frame.videoStartSec ?? ""}`}
-                              onBlur={(e) => {
-                                const parsed = parseTimeToSec(e.target.value);
-                                updateConfig((prev) => ({
-                                  ...prev,
-                                  lecture: {
-                                    ...prev.lecture,
-                                    frames: prev.lecture.frames.map((f) =>
-                                      f.id === frame.id ? { ...f, videoStartSec: parsed } : f
-                                    ),
-                                  },
-                                }));
-                              }}
-                              placeholder="0:00 (từ đầu)"
-                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                            />
-                          </div>
-                          <div>
-                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                              Tới giây (mm:ss · tự chuyển slide)
-                            </label>
-                            <input
-                              type="text"
-                              defaultValue={formatSecToTime(frame.videoEndSec)}
-                              key={`ve-${frame.id}-${frame.videoEndSec ?? ""}`}
-                              onBlur={(e) => {
-                                const parsed = parseTimeToSec(e.target.value);
-                                updateConfig((prev) => ({
-                                  ...prev,
-                                  lecture: {
-                                    ...prev.lecture,
-                                    frames: prev.lecture.frames.map((f) =>
-                                      f.id === frame.id ? { ...f, videoEndSec: parsed } : f
-                                    ),
-                                  },
-                                }));
-                              }}
-                              placeholder="Trống = chạy hết clip"
-                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-3">
-                          <label className="text-[11px] font-bold text-slate-600">
-                            Thời gian dừng khung ảnh này (giây):
-                          </label>
-                          <input
-                            type="number"
-                            min={3}
-                            max={60}
-                            value={frame.durationSec ?? config.lecture.slideIntervalSec ?? 6}
-                            onChange={(e) => {
-                              const val = Math.max(3, Number(e.target.value) || 6);
-                              updateConfig((prev) => ({
-                                ...prev,
-                                lecture: {
-                                  ...prev.lecture,
-                                  frames: prev.lecture.frames.map((f) =>
-                                    f.id === frame.id ? { ...f, durationSec: val } : f
-                                  ),
-                                },
-                              }));
-                            }}
-                            className="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-800"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <MemoryChaptersEditor
+            lecture={config.lecture}
+            localOverrides={localOverrides}
+            localFileNames={localFileNames}
+            onUpdateLecture={(updater) =>
+              updateConfig((prev) => ({
+                ...prev,
+                lecture: updater(prev.lecture),
+              }))
+            }
+            onSetLocalOverride={handleSetLocalOverride}
+            onClearLocalOverride={handleClearLocalOverride}
+            onOpenGalleryPicker={(onPick) => void openGalleryPicker(onPick)}
+          />
         )}
 
         {/* 2. VIDEO HÀNH TRÌNH 15 NĂM */}

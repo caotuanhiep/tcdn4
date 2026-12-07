@@ -142,6 +142,7 @@ export default function StagePresenter({
   const [muted, setMuted] = useState(false);
   const [masterVolume, setMasterVolume] = useState(0.75);
   const [videoPlayingDuck, setVideoPlayingDuck] = useState(false);
+  const pausedForVideoRef = useRef(false);
 
   // Interactive states per section
   const [farAwayFocusIdx, setFarAwayFocusIdx] = useState<number | null>(null);
@@ -257,10 +258,30 @@ export default function StagePresenter({
   const audioFadeOutSec = Math.max(0, currentAudioCfg?.fadeOutSec ?? 2);
   const audioLoop = currentAudioCfg?.loop ?? true;
 
-  // Keep target gain updated smoothly (muted / slider / video ducking)
+  // Tắt hoàn toàn nhạc nền khi chiếu video (và tự phát lại êm khi hết video / chuyển sang ảnh)
   useEffect(() => {
-    targetGainRef.current = muted ? 0 : videoPlayingDuck ? masterVolume * 0.14 : masterVolume;
-  }, [muted, masterVolume, videoPlayingDuck]);
+    targetGainRef.current = muted || videoPlayingDuck ? 0 : masterVolume;
+
+    const audio = audioRef.current;
+    if (!audio || !currentMusicUrl || !open) return;
+
+    if (videoPlayingDuck) {
+      if (!audio.paused) {
+        pausedForVideoRef.current = true;
+        audio.volume = 0;
+        audio.pause();
+        setMusicPlaying(false);
+      }
+    } else if (pausedForVideoRef.current) {
+      pausedForVideoRef.current = false;
+      currentGainRef.current = 0;
+      audio.volume = 0;
+      void audio
+        .play()
+        .then(() => setMusicPlaying(true))
+        .catch(() => {});
+    }
+  }, [muted, masterVolume, videoPlayingDuck, currentMusicUrl, open]);
 
   useEffect(() => {
     if (!open) {
@@ -280,7 +301,8 @@ export default function StagePresenter({
 
     const baseVol = currentAudioCfg?.volume ?? 0.75;
     setMasterVolume(baseVol);
-    targetGainRef.current = muted ? 0 : videoPlayingDuck ? baseVol * 0.14 : baseVol;
+    pausedForVideoRef.current = false;
+    targetGainRef.current = muted || videoPlayingDuck ? 0 : baseVol;
     currentGainRef.current = targetGainRef.current;
 
     if (!currentMusicUrl) {

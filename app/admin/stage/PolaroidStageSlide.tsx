@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Film,
+  FolderOpen,
   Pause,
   Play,
   SkipForward,
@@ -29,7 +30,29 @@ interface PolaroidStageSlideProps {
 
 type SlideItem =
   | { kind: "banner"; id: string; milestone: string }
-  | { kind: "polaroid"; id: string; frame: PolaroidFrame; orderIndex: number };
+  | {
+      kind: "polaroid";
+      id: string;
+      frame: PolaroidFrame;
+      orderIndex: number;
+      chapterId: string;
+      chapterOrder: number;
+      chapterTotal: number;
+      chapterTitle: string;
+      chapterTimeLabel: string;
+      itemIndexInChapter: number;
+      chapterItemsCount: number;
+    };
+
+interface ChapterNavEntry {
+  id: string;
+  order: number;
+  title: string;
+  timeLabel: string;
+  firstSlideIndex: number;
+  itemsCount: number;
+  hasVideo: boolean;
+}
 
 export default function PolaroidStageSlide({
   lecture,
@@ -37,21 +60,70 @@ export default function PolaroidStageSlide({
   resolveMediaUrl,
   onVideoPlayStateChange,
 }: PolaroidStageSlideProps) {
-  const slides: SlideItem[] = useMemo(() => {
-    return [
-      { kind: "banner", id: "welcome-banner", milestone: "Chào mừng" },
-      ...lecture.frames.map((frame, idx) => ({
-        kind: "polaroid" as const,
-        id: frame.id,
-        frame,
-        orderIndex: idx,
-      })),
+  const { slides, chapterNav } = useMemo(() => {
+    const builtSlides: SlideItem[] = [
+      { kind: "banner", id: "welcome-banner", milestone: "Mở đầu" },
     ];
-  }, [lecture.frames]);
+    const nav: ChapterNavEntry[] = [];
+
+    const nonEmptyChapters = (lecture.chapters || []).filter((c) => (c.items || []).length > 0);
+    let globalOrder = 0;
+
+    if (nonEmptyChapters.length > 0) {
+      nonEmptyChapters.forEach((ch, chIdx) => {
+        const firstSlideIndex = builtSlides.length;
+        const chItems = ch.items || [];
+        nav.push({
+          id: ch.id,
+          order: chIdx + 1,
+          title: ch.title,
+          timeLabel: ch.timeLabel,
+          firstSlideIndex,
+          itemsCount: chItems.length,
+          hasVideo: chItems.some((i) => i.mediaType === "video"),
+        });
+
+        chItems.forEach((frame, itemIdx) => {
+          builtSlides.push({
+            kind: "polaroid",
+            id: frame.id,
+            frame,
+            orderIndex: globalOrder++,
+            chapterId: ch.id,
+            chapterOrder: chIdx + 1,
+            chapterTotal: nonEmptyChapters.length,
+            chapterTitle: ch.title,
+            chapterTimeLabel: ch.timeLabel || frame.milestone || "",
+            itemIndexInChapter: itemIdx + 1,
+            chapterItemsCount: chItems.length,
+          });
+        });
+      });
+    } else if ((lecture.frames || []).length > 0) {
+      // Fallback tương thích ngược cho cấu hình cũ chưa chuyển sang bộ ảnh
+      lecture.frames.forEach((frame, idx) => {
+        builtSlides.push({
+          kind: "polaroid",
+          id: frame.id,
+          frame,
+          orderIndex: idx,
+          chapterId: "legacy",
+          chapterOrder: 1,
+          chapterTotal: 1,
+          chapterTitle: "Dòng Ký Ức 15 Năm",
+          chapterTimeLabel: frame.milestone || `Mốc #${idx + 1}`,
+          itemIndexInChapter: idx + 1,
+          chapterItemsCount: lecture.frames.length,
+        });
+      });
+    }
+
+    return { slides: builtSlides, chapterNav: nav };
+  }, [lecture.chapters, lecture.frames]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(lecture.autoSlideEnabled ?? true);
-  const [intervalSec, setIntervalSec] = useState(Math.max(3, lecture.slideIntervalSec || 6));
+  const [intervalSec, setIntervalSec] = useState(Math.max(3, lecture.slideIntervalSec || 5));
   const [activeVideoPlaying, setActiveVideoPlaying] = useState(false);
   const [videoMutedNotice, setVideoMutedNotice] = useState(false);
 
@@ -78,7 +150,7 @@ export default function PolaroidStageSlide({
     [totalSlides]
   );
 
-  // Sync video playback when switching active slide (supports videoStartSec -> videoEndSec trim!)
+  // Sync video playback when switching active slide (tự tắt hoàn toàn nhạc nền khi chiếu video!)
   useEffect(() => {
     let isCurrentVideo = false;
     let ytAutoAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -118,7 +190,6 @@ export default function PolaroidStageSlide({
             vid.load();
           }
         } else if (isYt && autoPlay && vEnd && vEnd > vStart) {
-          // Auto-advance YouTube trimmed clip after (end - start) seconds
           ytAutoAdvanceTimer = setTimeout(() => {
             scrollToSlide(idx + 1);
           }, (vEnd - vStart + 1.5) * 1000);
@@ -142,7 +213,7 @@ export default function PolaroidStageSlide({
     };
   }, [onVideoPlayStateChange]);
 
-  // Auto-advance timer: slides automatically through Banner -> Images -> waits for Video to finish -> next Images!
+  // Auto-advance timer: Banner -> Bộ 1..6 ảnh -> Video (chờ chạy xong rồi mới chuyển tiếp)
   useEffect(() => {
     if (!autoPlay || totalSlides <= 1) return;
     if (
@@ -150,7 +221,6 @@ export default function PolaroidStageSlide({
       currentSlide.frame.mediaType === "video" &&
       activeVideoPlaying
     ) {
-      // Wait for the video's onEnded handler to advance cleanly
       return;
     }
 
@@ -194,28 +264,28 @@ export default function PolaroidStageSlide({
     currentSlide?.kind === "banner"
       ? lecture.bannerTitle
       : currentSlide?.kind === "polaroid"
-      ? currentSlide.frame.milestone || `Ký ức #${currentSlide.orderIndex + 1}`
+      ? currentSlide.chapterTitle
       : eventTitle;
 
   const activeSubline =
     currentSlide?.kind === "banner"
       ? lecture.bannerSubtitle
       : currentSlide?.kind === "polaroid"
-      ? currentSlide.frame.caption || "Khoảnh khắc đáng nhớ của TCDN4 K33 UEH"
+      ? currentSlide.chapterTimeLabel || currentSlide.frame.milestone || "Ký ức 15 năm TCDN4 K33 UEH"
       : "";
 
   return (
     <section
-      className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FAF9F5] via-[#F4F1EA] to-[#EAE6DC] px-5 py-5 text-slate-900 md:px-10 md:py-7"
+      className="relative flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FAF9F5] via-[#F4F1EA] to-[#EAE6DC] px-5 py-4 text-slate-900 md:px-10 md:py-5"
       aria-roledescription="carousel"
-      aria-label="Trình chiếu Polaroid 15 năm tại giảng đường"
+      aria-label="Trình chiếu Dòng Ký Ức 15 Năm"
     >
-      {/* Subtle curved dashed clothesline SVG sweeping behind hanging Polaroids (inspired by reference) */}
+      {/* Subtle curved dashed clothesline SVG */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1440 240"
         preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-x-0 top-[21%] z-0 h-44 w-full opacity-65"
+        className="pointer-events-none absolute inset-x-0 top-[20%] z-0 h-44 w-full opacity-60"
       >
         <path
           d="M -20 135 Q 420 215 860 110 T 1460 32"
@@ -227,7 +297,7 @@ export default function PolaroidStageSlide({
         />
       </svg>
 
-      {/* Top Editorial Header (clean UEH typography — high legibility on lecture projector) */}
+      {/* Top Editorial Header */}
       <div className="relative z-10 flex flex-wrap items-start justify-between gap-4 pr-20">
         <div className="flex items-start gap-3.5">
           <img
@@ -236,28 +306,33 @@ export default function PolaroidStageSlide({
             className="mt-0.5 h-11 w-11 rounded-xl bg-white p-1 object-contain shadow-xs ring-1 ring-slate-200/90"
           />
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-black uppercase tracking-[0.2em] text-ueh">
-                {eventTitle}
+                Mục 1 • Dòng Ký Ức 15 Năm
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">
-                {currentSlide?.kind === "polaroid" && currentSlide.frame.mediaType === "video" ? (
-                  <>
-                    <Film size={11} className="text-ueh" /> Video kỷ niệm
-                  </>
-                ) : (
-                  <>
-                    <Camera size={11} className="text-ueh-orange" /> Ảnh Polaroid
-                  </>
-                )}
-              </span>
+              {currentSlide?.kind === "polaroid" && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
+                    {currentSlide.frame.mediaType === "video" ? (
+                      <>
+                        <Film size={11} className="text-ueh" /> Video · Nhạc nền tạm tắt
+                      </>
+                    ) : (
+                      <>
+                        <Camera size={11} className="text-ueh-orange" /> Ảnh{" "}
+                        {currentSlide.itemIndexInChapter}/{currentSlide.chapterItemsCount}
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
             </div>
-            <h1 className="mt-1 text-2xl font-black tracking-tight text-ueh md:text-3xl">
+            <h1 className="mt-0.5 text-2xl font-black tracking-tight text-ueh md:text-3xl">
               {activeHeadline}
             </h1>
             {activeSubline && (
-              <p className="mt-0.5 max-w-2xl text-sm font-medium text-slate-600 md:text-base">
+              <p className="mt-0.5 max-w-2xl text-sm font-semibold text-slate-600 md:text-base">
                 {activeSubline}
               </p>
             )}
@@ -281,7 +356,7 @@ export default function PolaroidStageSlide({
 
           <div className="hidden items-center gap-1 border-l border-slate-200 pl-2 text-[11px] text-slate-500 sm:flex">
             <Clock size={12} className="text-slate-400" />
-            {[4, 6, 9].map((sec) => (
+            {[4, 5, 7].map((sec) => (
               <button
                 key={sec}
                 type="button"
@@ -299,7 +374,7 @@ export default function PolaroidStageSlide({
         </div>
       </div>
 
-      {/* Main Clothesline Polaroid Track */}
+      {/* Main Clothesline Memory Track */}
       <div className="relative z-10 my-1 flex min-h-0 flex-1 items-center">
         <button
           type="button"
@@ -324,7 +399,7 @@ export default function PolaroidStageSlide({
           className="stage-polaroid-track no-scrollbar h-full w-full items-center gap-8 px-[12vw] py-4"
           tabIndex={0}
           role="group"
-          aria-label="Chuỗi ảnh và video Polaroid 15 năm"
+          aria-label="Chuỗi ảnh và video Dòng Ký Ức 15 Năm"
         >
           {slides.map((item, idx) => {
             const isActive = idx === safeActiveIndex;
@@ -336,14 +411,13 @@ export default function PolaroidStageSlide({
                   key={item.id}
                   role="group"
                   aria-roledescription="slide"
-                  aria-label={`1 / ${totalSlides}: Banner chào mừng`}
+                  aria-label={`1 / ${totalSlides}: Mở đầu Dòng Ký Ức 15 Năm`}
                   onClick={() => scrollToSlide(idx)}
                   className={`flex h-full w-[76vw] max-w-4xl shrink-0 snap-center flex-col items-center justify-center transition-all duration-700 ${
                     isActive ? "scale-100 opacity-100" : "scale-90 opacity-50 hover:opacity-80"
                   }`}
                 >
                   <div className="relative w-full rounded-[1.5rem] bg-white p-4 pb-6 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.2)] ring-1 ring-slate-200/90">
-                    {/* Signature Clothesline Clip Pin (UEH Teal) */}
                     <div
                       aria-hidden="true"
                       className="absolute -top-6 left-1/2 flex h-11 w-6 -translate-x-1/2 flex-col items-center justify-start rounded-t-sm rounded-b-xs bg-ueh pt-1.5 shadow-md"
@@ -378,6 +452,11 @@ export default function PolaroidStageSlide({
                         <p className="mt-3 max-w-xl text-sm font-medium text-sky-100 sm:text-lg">
                           {lecture.bannerSubtitle}
                         </p>
+                        {chapterNav.length > 0 && (
+                          <p className="mt-3 rounded-full bg-white/15 px-3.5 py-1 text-xs font-bold text-amber-200 backdrop-blur-xs">
+                            {chapterNav.length} bộ ký ức • {totalSlides - 1} khoảnh khắc thanh xuân
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -389,17 +468,16 @@ export default function PolaroidStageSlide({
             const mediaUrl = resolveMediaUrl(`lecture:frame:${frame.id}`, frame.mediaUrl);
             const isVideo = frame.mediaType === "video";
             const ytId = isVideo ? extractYouTubeId(mediaUrl) : null;
-            const baseTilt = frame.tiltDeg ?? (item.orderIndex % 2 === 0 ? -2.8 : 2.4);
-            const visualTilt = isActive ? (isVideo ? 0 : baseTilt * 0.35) : baseTilt;
-            // Slight vertical arch matching the curved clothesline
-            const archY = Math.min(26, Math.abs(offsetFromActive) * 14);
+            const baseTilt = frame.tiltDeg ?? (item.orderIndex % 2 === 0 ? -2.4 : 2.2);
+            const visualTilt = isActive ? (isVideo ? 0 : baseTilt * 0.3) : baseTilt;
+            const archY = Math.min(24, Math.abs(offsetFromActive) * 12);
 
             return (
               <div
                 key={item.id}
                 role="group"
                 aria-roledescription="slide"
-                aria-label={`${idx + 1} / ${totalSlides}: ${frame.milestone}`}
+                aria-label={`${idx + 1} / ${totalSlides}: ${item.chapterTitle}`}
                 onClick={() => !isActive && scrollToSlide(idx)}
                 className={`flex h-full shrink-0 snap-center flex-col items-center justify-center transition-all duration-700 ${
                   isVideo
@@ -407,14 +485,12 @@ export default function PolaroidStageSlide({
                     : "w-[68vw] max-w-2xl sm:w-[58vw] lg:w-[50vw]"
                 } ${isActive ? "scale-100 opacity-100" : "scale-88 opacity-55 hover:opacity-85 cursor-pointer"}`}
               >
-                {/* Clean Rounded Polaroid Card Hanging from Wire */}
                 <div
                   className="relative flex w-full flex-col rounded-[1.35rem] bg-white p-3.5 pb-5 shadow-[0_24px_55px_-14px_rgba(15,23,42,0.22)] ring-1 ring-slate-200/90 transition-transform duration-700 md:p-4 md:pb-6"
                   style={{
                     transform: `translateY(${archY}px) rotate(${visualTilt}deg)`,
                   }}
                 >
-                  {/* Signature Colored Hanging Clip Tag with Punched Eyelet Hole */}
                   <div
                     aria-hidden="true"
                     className={`absolute -top-6 left-1/2 flex h-11 w-6 -translate-x-1/2 flex-col items-center justify-start rounded-t-sm rounded-b-xs pt-1.5 shadow-md ${
@@ -424,7 +500,7 @@ export default function PolaroidStageSlide({
                     <span className="h-2.5 w-2.5 rounded-full bg-[#FAF9F5]" />
                   </div>
 
-                  {/* Polaroid Media Window (16:9 TV proportional + uncropped image fit) */}
+                  {/* Polaroid Media Window */}
                   <div
                     className={`relative w-full overflow-hidden rounded-xl bg-slate-950 ${
                       isVideo ? "aspect-video max-h-[50dvh]" : "aspect-[16/10] max-h-[48dvh]"
@@ -450,7 +526,7 @@ export default function PolaroidStageSlide({
                             }
                             return `https://www.youtube.com/embed/${ytId}?${qs.toString()}`;
                           })()}
-                          title={frame.milestone || "Video kỷ niệm"}
+                          title={item.chapterTitle || "Video kỷ niệm"}
                           allow="autoplay; fullscreen; encrypted-media"
                           allowFullScreen
                           className="h-full w-full border-0"
@@ -536,7 +612,7 @@ export default function PolaroidStageSlide({
                         />
                         <img
                           src={mediaUrl}
-                          alt={frame.caption || frame.milestone}
+                          alt={frame.caption || item.chapterTitle}
                           className={`relative z-10 h-full w-full object-contain transition-transform duration-[6500ms] ease-out ${
                             isActive ? "scale-[1.03]" : "scale-100"
                           }`}
@@ -549,17 +625,23 @@ export default function PolaroidStageSlide({
                       </div>
                     )}
 
-                    {/* Subtle top-left media badge */}
+                    {/* Top-left milestone & chapter pill */}
                     <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/92 px-3 py-1 text-[11px] font-extrabold text-ueh shadow-xs backdrop-blur-xs">
-                      {isVideo ? <Film size={12} className="text-ueh" /> : <Camera size={12} className="text-ueh-orange" />}
-                      <span>{frame.milestone || `Mốc #${item.orderIndex + 1}`}</span>
+                      {isVideo ? (
+                        <Film size={12} className="text-ueh" />
+                      ) : (
+                        <FolderOpen size={12} className="text-ueh-orange" />
+                      )}
+                      <span>
+                        {item.chapterTimeLabel || item.chapterTitle}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Clean Polaroid Bottom Strip (Vietnamese-friendly Inter font, zero diacritic issues) */}
+                  {/* Clean Polaroid Bottom Caption Strip */}
                   <div className="mt-3.5 flex items-center justify-between gap-3 px-1">
                     <p className="flex-1 font-sans text-base font-bold leading-snug tracking-tight text-slate-800 md:text-lg">
-                      {frame.caption || "Ký ức 15 năm TCDN4 K33 UEH"}
+                      {frame.caption || `${item.chapterTitle} • Ký ức TCDN4 K33`}
                     </p>
                     {isVideo && isActive && (
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -569,7 +651,7 @@ export default function PolaroidStageSlide({
                             ? `${formatSecToTime(frame.videoStartSec || 0) || "0:00"} → ${
                                 frame.videoEndSec ? formatSecToTime(frame.videoEndSec) : "Hết"
                               }`
-                            : "Tự chuyển sau video"}
+                            : "Nhạc nền đã tắt"}
                         </span>
                         <button
                           type="button"
@@ -591,45 +673,62 @@ export default function PolaroidStageSlide({
         </div>
       </div>
 
-      {/* Bottom Sequence Timeline Strip (shows photo vs video sequence clearly) */}
+      {/* Bottom Chapter Timeline Bar (jump straight to Banner or any of the 6 memory folders!) */}
       <nav
-        aria-label="Chuỗi mốc Polaroid"
+        aria-label="Danh sách các bộ ảnh Dòng Ký Ức 15 Năm"
         className="relative z-10 flex items-center justify-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
       >
-        {slides.map((item, idx) => {
-          const isCurrent = idx === safeActiveIndex;
-          const isVid = item.kind === "polaroid" && item.frame.mediaType === "video";
-          const label =
-            item.kind === "banner"
-              ? "Banner"
-              : item.frame.milestone?.split("•")[0]?.trim() || `#${item.orderIndex + 1}`;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={isCurrent ? "true" : undefined}
-              onClick={() => scrollToSlide(idx)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-ueh ${
-                isCurrent
-                  ? "bg-ueh text-white shadow-sm ring-2 ring-ueh/20"
-                  : isVid
-                  ? "bg-white text-ueh ring-1 ring-ueh/30 hover:bg-slate-50"
-                  : "bg-white/80 text-slate-600 ring-1 ring-slate-200 hover:bg-white hover:text-slate-900"
-              }`}
-            >
-              {isVid ? (
-                <Film size={11} className={isCurrent ? "text-amber-300" : "text-ueh-orange"} />
-              ) : (
+        <button
+          type="button"
+          onClick={() => scrollToSlide(0)}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+            safeActiveIndex === 0
+              ? "bg-ueh text-white shadow-sm ring-2 ring-ueh/20"
+              : "bg-white/85 text-slate-600 ring-1 ring-slate-200 hover:bg-white hover:text-slate-900"
+          }`}
+        >
+          <span>Mở đầu</span>
+        </button>
+
+        {chapterNav.length > 0 ? (
+          chapterNav.map((ch) => {
+            const isCurrentChapter =
+              currentSlide?.kind === "polaroid" && currentSlide.chapterId === ch.id;
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                aria-current={isCurrentChapter ? "true" : undefined}
+                onClick={() => scrollToSlide(ch.firstSlideIndex)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                  isCurrentChapter
+                    ? "bg-ueh text-white shadow-sm ring-2 ring-ueh/20"
+                    : "bg-white/85 text-slate-700 ring-1 ring-slate-200 hover:bg-white hover:text-ueh"
+                }`}
+              >
+                <span className={isCurrentChapter ? "text-amber-300" : "text-ueh-orange"}>
+                  {ch.order}.
+                </span>
+                <span className="max-w-[170px] truncate">{ch.title}</span>
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isCurrent ? "bg-ueh-orange" : "bg-slate-400"
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                    isCurrentChapter
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-500"
                   }`}
-                />
-              )}
-              <span>{label}</span>
-            </button>
-          );
-        })}
+                >
+                  {isCurrentChapter && currentSlide.kind === "polaroid"
+                    ? `${currentSlide.itemIndexInChapter}/${ch.itemsCount}`
+                    : ch.itemsCount}
+                </span>
+              </button>
+            );
+          })
+        ) : (
+          <span className="rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
+            Vào Quản trị Mục 1 để nạp ảnh vào 6 bộ Dòng Ký Ức 15 Năm
+          </span>
+        )}
       </nav>
 
       <p className="sr-only" role="status" aria-live="polite">
