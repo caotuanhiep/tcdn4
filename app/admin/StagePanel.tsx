@@ -12,11 +12,10 @@ import {
   Clapperboard,
   Film,
   FolderOpen,
-  Gamepad2,
   Heart,
-  Image as ImageIcon,
   Loader2,
   Lock,
+  Mic,
   Music,
   Plane,
   Play,
@@ -24,6 +23,7 @@ import {
   RefreshCw,
   Save,
   Trash2,
+  UserCheck,
   Video,
   X,
 } from "lucide-react";
@@ -39,7 +39,6 @@ import {
   STAGE_SECTIONS,
   type AwardNominee,
   type BirthdayMember,
-  type GuessNameRound,
   type PolaroidFrame,
   type RemoteWishVideo,
   type SingleMemberCard,
@@ -67,7 +66,6 @@ const SECTION_ICONS: Record<StageSectionId, typeof Clapperboard> = {
   team_singles: Heart,
   birthday_dec: Cake,
   remote_wishes_video: Video,
-  game_guess_name: Gamepad2,
 };
 
 function uid(prefix: string) {
@@ -400,13 +398,11 @@ export default function StagePanel() {
         case "award_far_away":
           return {
             summary: `${config.farAway.members.length} thành viên`,
-            hasCover: Boolean(localOverrides["cover:far_away"] || config.farAway.coverImageUrl),
             hasMusic,
           };
         case "award_top_f1":
           return {
             summary: `${config.topF1.winners.length} hạng giải`,
-            hasCover: Boolean(localOverrides["cover:top_f1"] || config.topF1.coverImageUrl),
             hasMusic,
           };
         case "award_transformation": {
@@ -418,40 +414,44 @@ export default function StagePanel() {
           ).length;
           return {
             summary: `${changed} thay đổi · ${unchanged} không đổi`,
-            hasCover: Boolean(
-              localOverrides["cover:transformation"] || config.transformation.coverImageUrl
-            ),
             hasMusic,
           };
         }
         case "team_singles":
           return {
             summary: `${config.singles.members.length} hồ sơ`,
-            hasCover: Boolean(localOverrides["cover:singles"] || config.singles.coverImageUrl),
             hasMusic,
           };
         case "birthday_dec":
           return {
             summary: `${config.birthdayDec.members.length} mem T12`,
-            hasCover: false,
             hasMusic,
           };
         case "remote_wishes_video":
           return {
             summary: `${config.remoteWishes.videos.length} video`,
-            hasCover: false,
-            hasMusic,
-          };
-        case "game_guess_name":
-          return {
-            summary: `${config.guessGame.rounds.length} vòng`,
-            hasCover: false,
             hasMusic,
           };
       }
     },
     [config, localOverrides]
   );
+
+  const sortedProfiles = useMemo(() => {
+    return [...profiles]
+      .filter((p) => (p.full_name || "").trim().length > 0)
+      .sort((a, b) =>
+        (a.full_name || "").localeCompare(b.full_name || "", "vi", { sensitivity: "base" })
+      );
+  }, [profiles]);
+
+  const profileById = useMemo(() => {
+    const map = new Map<string, (typeof profiles)[number]>();
+    profiles.forEach((p) => {
+      if (p.id) map.set(p.id, p);
+    });
+    return map;
+  }, [profiles]);
 
   const lectureSections = useMemo(
     () => STAGE_SECTIONS.filter((s) => s.venue === "lecture"),
@@ -466,50 +466,54 @@ export default function StagePanel() {
     STAGE_SECTIONS.find((s) => s.id === editingSection) || STAGE_SECTIONS[0];
   const activeAudio = config.audio[editingSection];
 
-  const renderCoverUploader = (
-    title: string,
-    overrideKey: string,
-    url: string,
-    onChange: (nextUrl: string) => void
-  ) => {
-    const resolved = localOverrides[overrideKey] || url;
-    return (
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-        <div className="flex flex-col gap-4 md:flex-row md:items-start">
-          <div className="w-full shrink-0 md:w-64">
-            <div className="aspect-[2/1] w-full overflow-hidden rounded-lg border border-slate-200 bg-white">
-              {resolved ? (
-                <img src={resolved} alt={title} className="h-full w-full object-contain" />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
-                  <ImageIcon size={22} />
-                  <span className="text-[11px] font-medium">Chưa có ảnh bìa</span>
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="min-w-0 flex-1 space-y-2">
-            <MediaPickerField
-              label={title}
-              accept="image/*"
-              kind="image"
-              value={url}
-              overrideKey={overrideKey}
-              localOverrideUrl={localOverrides[overrideKey]}
-              localFileName={localFileNames[overrideKey]}
-              placeholder="Upload ảnh bìa bảng giải (80×40cm / 16:9) hoặc nạp từ máy..."
-              onChangeUrl={(nextUrl) => onChange(nextUrl)}
-              onSetLocalOverride={(k, blob, name) => handleSetLocalOverride(k, blob, name)}
-              onClearLocalOverride={handleClearLocalOverride}
-            />
-            <p className="text-[11px] text-slate-500">
-              Khi đã gắn ảnh bìa, bấm <strong>Trình chiếu</strong> sẽ hiển thị ảnh bìa sắc nét toàn màn hình trước (vẫn có nút chuyển sang xem chi tiết ngay trên sân khấu).
-            </p>
-          </div>
+  const renderSectionCopyEditor = (opts: {
+    title: string;
+    subtitle: string;
+    mcPrompt: string;
+    onChangeTitle: (v: string) => void;
+    onChangeSubtitle: (v: string) => void;
+    onChangeMcPrompt: (v: string) => void;
+  }) => (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-xs font-bold text-slate-700">
+            Tiêu đề lớn trên màn chiếu
+          </label>
+          <input
+            type="text"
+            value={opts.title}
+            onChange={(e) => opts.onChangeTitle(e.target.value)}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-ueh focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-bold text-slate-700">
+            Tagline / Miêu tả ngắn gọn
+          </label>
+          <input
+            type="text"
+            value={opts.subtitle}
+            onChange={(e) => opts.onChangeSubtitle(e.target.value)}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-ueh focus:outline-none"
+          />
         </div>
       </div>
-    );
-  };
+      <div>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+          <Mic size={13} className="text-ueh-orange" />
+          <span>Câu dẫn MC vui nhộn (gọi các bạn lên sân khấu giao lưu chụp hình)</span>
+        </label>
+        <input
+          type="text"
+          value={opts.mcPrompt}
+          onChange={(e) => opts.onChangeMcPrompt(e.target.value)}
+          placeholder="VD: Mời các bạn bước lên sân khấu giao lưu và chụp tấm hình kỷ niệm thật rực rỡ nào!"
+          className="w-full rounded-lg border border-amber-200/90 bg-amber-50/40 px-3 py-2 text-xs font-medium text-slate-800 focus:border-ueh focus:bg-white focus:outline-none"
+        />
+      </div>
+    </div>
+  );
 
   if (loading) {
     return (
@@ -539,7 +543,7 @@ export default function StagePanel() {
             Điều Khiển Sân Khấu & Trình Chiếu
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Quản lý tập trung slide, ảnh bìa, video và nhạc nền. Bấm nút <strong>Trình chiếu</strong> ở từng mục để bật toàn màn hình kèm nhạc tương ứng.
+            Quản lý tập trung slide, danh sách vinh danh, câu dẫn MC, video và nhạc nền (Mục 1 – 8). Bấm nút <strong>Trình chiếu</strong> ở từng mục để bật toàn màn hình kèm nhạc tương ứng.
           </p>
         </div>
 
@@ -631,7 +635,7 @@ export default function StagePanel() {
         {/* Venue 2: Nhà hàng */}
         <div>
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Địa điểm 2 · Nhà hàng Gala (Video & Các tiết mục 2a – 2g)
+            Địa điểm 2 · Nhà hàng Ẩm Thực Quê Nhà (Mục 2 – 8)
           </p>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
             {restaurantSections.map((sec) => {
@@ -660,12 +664,6 @@ export default function StagePanel() {
                       <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>{st.summary}</span>
-                        {st.hasCover && (
-                          <>
-                            <span>·</span>
-                            <span className="font-semibold text-ueh">Có ảnh bìa</span>
-                          </>
-                        )}
                         <span>·</span>
                         <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
                           {st.hasMusic ? "Có nhạc" : "Chưa nhạc"}
@@ -1442,23 +1440,24 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2a. TEAM TỪ XA TRỞ VỀ (CÓ ẢNH BÌA) */}
+        {/* 3. TEAM TỪ XA TRỞ VỀ */}
         {editingSection === "award_far_away" && (
           <div className="space-y-5">
-            {renderCoverUploader(
-              "Ảnh bìa bảng giải Team Vượt Ngàn Dặm Về Họp Lớp",
-              "cover:far_away",
-              config.farAway.coverImageUrl,
-              (nextUrl) =>
-                updateConfig((prev) => ({
-                  ...prev,
-                  farAway: { ...prev.farAway, coverImageUrl: nextUrl },
-                }))
-            )}
+            {renderSectionCopyEditor({
+              title: config.farAway.title,
+              subtitle: config.farAway.subtitle,
+              mcPrompt: config.farAway.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({ ...prev, farAway: { ...prev.farAway, title: v } })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({ ...prev, farAway: { ...prev.farAway, subtitle: v } })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({ ...prev, farAway: { ...prev.farAway, mcPrompt: v } })),
+            })}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
-                Danh sách thành viên chi tiết (tùy chọn · {config.farAway.members.length})
+                Danh sách thành viên từ xa trở về ({config.farAway.members.length})
               </h4>
               <div className="flex items-center gap-2">
                 <button
@@ -1583,83 +1582,209 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2b. TOP F1 (UPLOAD ẢNH BÌA + NHẬP THỦ CÔNG — KHÔNG TỰ LẤY TỪ DANH BẠ) */}
+        {/* 4. TOP F1 (CHỌN ĐÚNG CỰU SINH VIÊN TỪ DANH BẠ ĐỂ ĐỒNG BỘ ẢNH) */}
         {editingSection === "award_top_f1" && (
           <div className="space-y-5">
-            {renderCoverUploader(
-              "Ảnh bìa Giải thưởng Năng Suất Nhất TC4 (Top F1)",
-              "cover:top_f1",
-              config.topF1.coverImageUrl,
-              (nextUrl) =>
-                updateConfig((prev) => ({
-                  ...prev,
-                  topF1: { ...prev.topF1, coverImageUrl: nextUrl },
-                }))
-            )}
+            {renderSectionCopyEditor({
+              title: config.topF1.title,
+              subtitle: config.topF1.subtitle,
+              mcPrompt: config.topF1.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({ ...prev, topF1: { ...prev.topF1, title: v } })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({ ...prev, topF1: { ...prev.topF1, subtitle: v } })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({ ...prev, topF1: { ...prev.topF1, mcPrompt: v } })),
+            })}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div>
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
-                  Danh sách giải thưởng nhập thủ công ({config.topF1.winners.length})
+                  Danh sách vinh danh Top F1 ({config.topF1.winners.length})
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Nhập trực tiếp danh sách giải đã chốt (không tự đồng bộ từ danh bạ).
+                  Chọn đúng thành viên từ danh sách cựu sinh viên để tự động đồng bộ ảnh đại diện &amp; lớp lên sân khấu.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  updateConfig((prev) => ({
-                    ...prev,
-                    topF1: {
-                      ...prev.topF1,
-                      winners: [
-                        ...prev.topF1.winners,
-                        {
-                          id: uid("f1"),
-                          fullName: "Tên thành viên",
-                          className: "TC12",
-                          rank: prev.topF1.winners.length + 1,
-                          highlight: "3 F1",
-                          metricValue: 3,
-                        },
-                      ],
-                    },
-                  }))
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
-              >
-                <Plus size={12} /> Thêm hạng giải
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const pid = e.target.value;
+                    if (!pid) return;
+                    const chosen = profileById.get(pid);
+                    if (!chosen) return;
+                    const f1Count = Number(chosen.children_count) > 0 ? Number(chosen.children_count) : 2;
+                    updateConfig((prev) => ({
+                      ...prev,
+                      topF1: {
+                        ...prev.topF1,
+                        winners: [
+                          ...prev.topF1.winners,
+                          {
+                            id: uid("f1"),
+                            profileId: chosen.id,
+                            fullName: chosen.full_name || "Cựu SV TCDN4",
+                            className: chosen.class_name || "",
+                            avatarUrl: chosen.avatar_url || "",
+                            rank: prev.topF1.winners.length + 1,
+                            highlight: `${f1Count} bé F1 được ghi nhận`,
+                            metricValue: f1Count,
+                            note: "",
+                          },
+                        ],
+                      },
+                    }));
+                    toast.success(`Đã thêm ${chosen.full_name} và đồng bộ ảnh đại diện!`);
+                  }}
+                  className="rounded-lg border border-ueh/40 bg-blue-50/60 px-3 py-1.5 text-xs font-bold text-ueh focus:border-ueh focus:outline-none"
+                >
+                  <option value="">+ Chọn nhanh từ Danh bạ CSV...</option>
+                  {sortedProfiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                      {p.class_name ? ` (${p.class_name})` : ""}
+                      {Number(p.children_count) > 0 ? ` • ${p.children_count} F1` : ""}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateConfig((prev) => ({
+                      ...prev,
+                      topF1: {
+                        ...prev.topF1,
+                        winners: [
+                          ...prev.topF1.winners,
+                          {
+                            id: uid("f1"),
+                            profileId: "",
+                            fullName: "",
+                            className: "TC12",
+                            avatarUrl: "",
+                            rank: prev.topF1.winners.length + 1,
+                            highlight: "3 bé F1",
+                            metricValue: 3,
+                            note: "",
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white hover:bg-ueh-light"
+                >
+                  <Plus size={12} /> Thêm hạng giải
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {config.topF1.winners.map((w) => (
-                <div
-                  key={w.id}
-                  className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-500">Hạng</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        value={w.rank || 1}
-                        onChange={(e) =>
+              {config.topF1.winners.map((w) => {
+                const linkedProfile = w.profileId ? profileById.get(w.profileId) : undefined;
+                const resolvedAvatar = linkedProfile?.avatar_url || w.avatarUrl || "/images/avatar-boy.png";
+                return (
+                  <div
+                    key={w.id}
+                    className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <img
+                          src={resolvedAvatar}
+                          alt={w.fullName || "Avatar"}
+                          className="h-11 w-11 shrink-0 rounded-full object-cover object-top ring-2 ring-amber-300/70"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-slate-500">Hạng</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={w.rank || 1}
+                              onChange={(e) =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  topF1: {
+                                    ...prev.topF1,
+                                    winners: prev.topF1.winners.map((x) =>
+                                      x.id === w.id ? { ...x, rank: Number(e.target.value) || 1 } : x
+                                    ),
+                                  },
+                                }))
+                              }
+                              className="w-12 rounded-lg border border-slate-200 px-2 py-0.5 text-xs font-black text-slate-900"
+                            />
+                            {linkedProfile ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
+                                <UserCheck size={10} /> Đã đồng bộ ảnh
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200">
+                                Chọn CSV để lấy ảnh
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Chọn đúng cựu sinh viên trong danh bạ để đồng bộ ảnh & lớp */}
+                          <select
+                            value={w.profileId || ""}
+                            onChange={(e) => {
+                              const pid = e.target.value;
+                              const chosen = pid ? profileById.get(pid) : undefined;
+                              updateConfig((prev) => ({
+                                ...prev,
+                                topF1: {
+                                  ...prev.topF1,
+                                  winners: prev.topF1.winners.map((x) => {
+                                    if (x.id !== w.id) return x;
+                                    if (!chosen) {
+                                      return { ...x, profileId: "" };
+                                    }
+                                    return {
+                                      ...x,
+                                      profileId: chosen.id,
+                                      fullName: chosen.full_name || x.fullName,
+                                      className: chosen.class_name || x.className,
+                                      avatarUrl: chosen.avatar_url || x.avatarUrl || "",
+                                    };
+                                  }),
+                                },
+                              }));
+                            }}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-ueh focus:bg-white focus:outline-none"
+                          >
+                            <option value="">-- Chọn cựu sinh viên từ Danh bạ --</option>
+                            {sortedProfiles.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.full_name}
+                                {p.class_name ? ` (${p.class_name})` : ""}
+                                {Number(p.children_count) > 0 ? ` • ${p.children_count} F1` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
                           updateConfig((prev) => ({
                             ...prev,
                             topF1: {
                               ...prev.topF1,
-                              winners: prev.topF1.winners.map((x) =>
-                                x.id === w.id ? { ...x, rank: Number(e.target.value) || 1 } : x
-                              ),
+                              winners: prev.topF1.winners.filter((x) => x.id !== w.id),
                             },
                           }))
                         }
-                        className="w-12 rounded-lg border border-slate-200 px-2 py-1 text-xs font-black"
-                      />
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
                       <input
                         type="text"
                         value={w.fullName}
@@ -1674,62 +1799,75 @@ export default function StagePanel() {
                             },
                           }))
                         }
-                        placeholder="Tên (VD: Tùng TC12)"
-                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-900"
+                        placeholder="Tên hiển thị trên sân khấu"
+                        className="col-span-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={w.className || ""}
+                        onChange={(e) =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            topF1: {
+                              ...prev.topF1,
+                              winners: prev.topF1.winners.map((x) =>
+                                x.id === w.id ? { ...x, className: e.target.value } : x
+                              ),
+                            },
+                          }))
+                        }
+                        placeholder="Lớp (TC12)"
+                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700"
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
+
+                    <input
+                      type="text"
+                      value={w.highlight}
+                      onChange={(e) =>
                         updateConfig((prev) => ({
                           ...prev,
                           topF1: {
                             ...prev.topF1,
-                            winners: prev.topF1.winners.filter((x) => x.id !== w.id),
+                            winners: prev.topF1.winners.map((x) =>
+                              x.id === w.id ? { ...x, highlight: e.target.value } : x
+                            ),
                           },
                         }))
                       }
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                      placeholder="VD: 4 F1 (boys) được ghi nhận chính thức"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    value={w.highlight}
-                    onChange={(e) =>
-                      updateConfig((prev) => ({
-                        ...prev,
-                        topF1: {
-                          ...prev.topF1,
-                          winners: prev.topF1.winners.map((x) =>
-                            x.id === w.id ? { ...x, highlight: e.target.value } : x
-                          ),
-                        },
-                      }))
-                    }
-                    placeholder="VD: 4 F1 (boys) được ghi nhận chính thức"
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
 
-        {/* 2c. BEFORE / AFTER (ẢNH BÌA + 2 NGƯỜI THAY ĐỔI RÕ RỆT & 1 NGƯỜI KHÔNG ĐỔI) */}
+        {/* 5. BEFORE / AFTER */}
         {editingSection === "award_transformation" && (
           <div className="space-y-5">
-            {renderCoverUploader(
-              "Ảnh bìa bảng giải Thay Đổi Nhiều Nhất, Ít Nhất",
-              "cover:transformation",
-              config.transformation.coverImageUrl,
-              (nextUrl) =>
+            {renderSectionCopyEditor({
+              title: config.transformation.title,
+              subtitle: config.transformation.subtitle,
+              mcPrompt: config.transformation.mcPrompt,
+              onChangeTitle: (v) =>
                 updateConfig((prev) => ({
                   ...prev,
-                  transformation: { ...prev.transformation, coverImageUrl: nextUrl },
-                }))
-            )}
+                  transformation: { ...prev.transformation, title: v },
+                })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  transformation: { ...prev.transformation, subtitle: v },
+                })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  transformation: { ...prev.transformation, mcPrompt: v },
+                })),
+            })}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div>
@@ -1931,23 +2069,24 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2d. TEAM ĐỘC THÂN (CÓ ẢNH BÌA) */}
+        {/* 6. TEAM ĐỘC THÂN */}
         {editingSection === "team_singles" && (
           <div className="space-y-5">
-            {renderCoverUploader(
-              "Ảnh bìa Team Độc Thân Yêu Đời TC4",
-              "cover:singles",
-              config.singles.coverImageUrl,
-              (nextUrl) =>
-                updateConfig((prev) => ({
-                  ...prev,
-                  singles: { ...prev.singles, coverImageUrl: nextUrl },
-                }))
-            )}
+            {renderSectionCopyEditor({
+              title: config.singles.title,
+              subtitle: config.singles.subtitle,
+              mcPrompt: config.singles.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({ ...prev, singles: { ...prev.singles, title: v } })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({ ...prev, singles: { ...prev.singles, subtitle: v } })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({ ...prev, singles: { ...prev.singles, mcPrompt: v } })),
+            })}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
-                Hồ sơ chi tiết từng bạn (tùy chọn · {config.singles.members.length})
+                Danh sách Team Độc Thân ({config.singles.members.length})
               </h4>
               <div className="flex items-center gap-2">
                 <button
@@ -2052,9 +2191,27 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2e. SINH NHẬT MEM THÁNG 12 (GIỮ NGUYÊN CHỨC NĂNG) */}
+        {/* 7. SINH NHẬT MEM THÁNG 12 */}
         {editingSection === "birthday_dec" && (
           <div className="space-y-4">
+            {renderSectionCopyEditor({
+              title: config.birthdayDec.title,
+              subtitle: config.birthdayDec.wishMessage,
+              mcPrompt: config.birthdayDec.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({ ...prev, birthdayDec: { ...prev.birthdayDec, title: v } })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  birthdayDec: { ...prev.birthdayDec, wishMessage: v, subtitle: v },
+                })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  birthdayDec: { ...prev.birthdayDec, mcPrompt: v },
+                })),
+            })}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500">
                 Tự lọc thành viên sinh tháng 12 từ Danh bạ. Trên sân khấu có bánh kem thổi nến + pháo hoa + Happy Birthday.
@@ -2091,23 +2248,6 @@ export default function StagePanel() {
                   <Plus size={12} /> Thêm thủ công
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
-                Lời chúc hiển thị dưới tiêu đề sinh nhật
-              </label>
-              <input
-                type="text"
-                value={config.birthdayDec.wishMessage}
-                onChange={(e) =>
-                  updateConfig((prev) => ({
-                    ...prev,
-                    birthdayDec: { ...prev.birthdayDec, wishMessage: e.target.value },
-                  }))
-                }
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-              />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -2179,9 +2319,30 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2f. VIDEO BẠN Ở XA */}
+        {/* 8. VIDEO BẠN Ở XA */}
         {editingSection === "remote_wishes_video" && (
           <div className="space-y-4">
+            {renderSectionCopyEditor({
+              title: config.remoteWishes.title,
+              subtitle: config.remoteWishes.subtitle,
+              mcPrompt: config.remoteWishes.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  remoteWishes: { ...prev.remoteWishes, title: v },
+                })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  remoteWishes: { ...prev.remoteWishes, subtitle: v },
+                })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  remoteWishes: { ...prev.remoteWishes, mcPrompt: v },
+                })),
+            })}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500">
                 Thêm từng video lời chúc của các bạn ở xa (YouTube ẩn, Upload Cloud kín hoặc Nạp file MP4 từ máy tính).
@@ -2320,205 +2481,6 @@ export default function StagePanel() {
           </div>
         )}
 
-        {/* 2g. GAME ĐOÁN TÊN */}
-        {editingSection === "game_guess_name" && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-500">
-                Mỗi vòng gồm 1 ảnh kỷ niệm và danh sách tên đáp án (mỗi dòng 1 tên).
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const nextRound: GuessNameRound = {
-                    id: uid("round"),
-                    title: `Vòng ${config.guessGame.rounds.length + 1} • Ảnh kỷ niệm`,
-                    imageUrl: "",
-                    hint: "",
-                    timeLimitSec: 45,
-                    answers: ["Tên bạn 1", "Tên bạn 2"],
-                  };
-                  updateConfig((prev) => ({
-                    ...prev,
-                    guessGame: {
-                      ...prev.guessGame,
-                      rounds: [...prev.guessGame.rounds, nextRound],
-                    },
-                  }));
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-xs font-bold text-white"
-              >
-                <Plus size={12} /> Thêm vòng chơi
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {config.guessGame.rounds.map((r, idx) => (
-                <div
-                  key={r.id}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-black text-white">
-                        Vòng {idx + 1}
-                      </span>
-                      <input
-                        type="text"
-                        value={r.title}
-                        onChange={(e) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            guessGame: {
-                              ...prev.guessGame,
-                              rounds: prev.guessGame.rounds.map((x) =>
-                                x.id === r.id ? { ...x, title: e.target.value } : x
-                              ),
-                            },
-                          }))
-                        }
-                        className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold"
-                      />
-                      <label className="flex items-center gap-1 text-xs font-semibold text-slate-600">
-                        <span>Giây:</span>
-                        <input
-                          type="number"
-                          min={10}
-                          max={180}
-                          value={r.timeLimitSec}
-                          onChange={(e) =>
-                            updateConfig((prev) => ({
-                              ...prev,
-                              guessGame: {
-                                ...prev.guessGame,
-                                rounds: prev.guessGame.rounds.map((x) =>
-                                  x.id === r.id
-                                    ? { ...x, timeLimitSec: Number(e.target.value) || 45 }
-                                    : x
-                                ),
-                              },
-                            }))
-                          }
-                          className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-xs font-bold"
-                        />
-                      </label>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateConfig((prev) => ({
-                          ...prev,
-                          guessGame: {
-                            ...prev.guessGame,
-                            rounds: prev.guessGame.rounds.filter((x) => x.id !== r.id),
-                          },
-                        }))
-                      }
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-2">
-                      <MediaPickerField
-                        label="Bức ảnh cần đoán tên"
-                        accept="image/*"
-                        kind="image"
-                        value={r.imageUrl}
-                        overrideKey={`game:round:${r.id}`}
-                        localOverrideUrl={localOverrides[`game:round:${r.id}`]}
-                        localFileName={localFileNames[`game:round:${r.id}`]}
-                        onChangeUrl={(url) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            guessGame: {
-                              ...prev.guessGame,
-                              rounds: prev.guessGame.rounds.map((x) =>
-                                x.id === r.id ? { ...x, imageUrl: url } : x
-                              ),
-                            },
-                          }))
-                        }
-                        onSetLocalOverride={(k, blob, name) => handleSetLocalOverride(k, blob, name)}
-                        onClearLocalOverride={handleClearLocalOverride}
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openGalleryPicker((url) => {
-                            updateConfig((prev) => ({
-                              ...prev,
-                              guessGame: {
-                                ...prev.guessGame,
-                                rounds: prev.guessGame.rounds.map((x) =>
-                                  x.id === r.id ? { ...x, imageUrl: url } : x
-                                ),
-                              },
-                            }));
-                          })
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-                      >
-                        <ImageIcon size={12} /> Chọn ảnh từ Thư viện web
-                      </button>
-                      <input
-                        type="text"
-                        value={r.hint}
-                        onChange={(e) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            guessGame: {
-                              ...prev.guessGame,
-                              rounds: prev.guessGame.rounds.map((x) =>
-                                x.id === r.id ? { ...x, hint: e.target.value } : x
-                              ),
-                            },
-                          }))
-                        }
-                        placeholder="Gợi ý cho người chơi..."
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1 block text-xs font-bold text-slate-700">
-                        Đáp án tên trong ảnh (mỗi dòng 1 tên)
-                      </label>
-                      <textarea
-                        rows={5}
-                        value={r.answers.join("\n")}
-                        onChange={(e) =>
-                          updateConfig((prev) => ({
-                            ...prev,
-                            guessGame: {
-                              ...prev.guessGame,
-                              rounds: prev.guessGame.rounds.map((x) =>
-                                x.id === r.id
-                                  ? {
-                                      ...x,
-                                      answers: e.target.value
-                                        .split("\n")
-                                        .map((s) => s.trim())
-                                        .filter(Boolean),
-                                    }
-                                  : x
-                              ),
-                            },
-                          }))
-                        }
-                        placeholder={"Nguyễn Văn A\nTrần Thị B\nLê Văn C"}
-                        className="w-full rounded-lg border border-slate-200 p-3 text-xs font-semibold text-slate-800"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* BOTTOM SAVE BAR */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -2598,6 +2560,7 @@ export default function StagePanel() {
         open={presenterOpen}
         initialSection={presenterSection}
         config={config}
+        profiles={profiles}
         localOverrides={localOverrides}
         onClose={() => setPresenterOpen(false)}
       />

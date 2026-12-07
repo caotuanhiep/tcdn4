@@ -6,8 +6,7 @@ export type StageSectionId =
   | "award_transformation"
   | "team_singles"
   | "birthday_dec"
-  | "remote_wishes_video"
-  | "game_guess_name";
+  | "remote_wishes_video";
 
 export interface SectionAudioConfig {
   musicUrl: string;
@@ -87,15 +86,6 @@ export interface RemoteWishVideo {
   message: string;
 }
 
-export interface GuessNameRound {
-  id: string;
-  title: string; // e.g., "Vòng 1: Ảnh giảng đường B1"
-  imageUrl: string;
-  hint: string;
-  timeLimitSec: number;
-  answers: string[]; // list of names in the photo
-}
-
 export interface StageConfig {
   version: number;
   updatedAt: string;
@@ -122,59 +112,53 @@ export interface StageConfig {
     description: string;
   };
 
-  // 2a. Trao giải cảm ơn Team từ xa trở về
+  // 3. Trao giải cảm ơn Team từ xa trở về
   farAway: {
     title: string;
     subtitle: string;
-    coverImageUrl: string;
+    mcPrompt: string;
     members: AwardNominee[];
   };
 
-  // 2b. Trao giải năng suất tạo F1 nhất
+  // 4. Trao giải năng suất tạo F1 nhất
   topF1: {
     title: string;
     subtitle: string;
-    coverImageUrl: string;
+    mcPrompt: string;
     winners: AwardNominee[];
   };
 
-  // 2c. Người thay đổi nhiều nhất vs Không thay đổi gì
+  // 5. Người thay đổi nhiều nhất vs Không thay đổi gì
   transformation: {
     title: string;
     subtitle: string;
-    coverImageUrl: string;
+    mcPrompt: string;
     pairs: TransformationPair[];
   };
 
-  // 2d. Giới thiệu Team độc thân vui tính TC4
+  // 6. Giới thiệu Team độc thân vui tính TC4
   singles: {
     title: string;
     subtitle: string;
-    coverImageUrl: string;
+    mcPrompt: string;
     members: SingleMemberCard[];
   };
 
-  // 2e. Tổ chức sinh nhật Mem tháng 12
+  // 7. Tổ chức sinh nhật Mem tháng 12
   birthdayDec: {
     title: string;
     subtitle: string;
+    mcPrompt: string;
     wishMessage: string;
     members: BirthdayMember[];
   };
 
-  // 2f. Video chia sẻ của các bạn ở xa không về được
+  // 8. Video chia sẻ của các bạn ở xa không về được
   remoteWishes: {
     title: string;
     subtitle: string;
+    mcPrompt: string;
     videos: RemoteWishVideo[];
-  };
-
-  // 2g. Trò chơi đoán tên nhận thưởng qua ảnh
-  guessGame: {
-    title: string;
-    subtitle: string;
-    prizeText: string;
-    rounds: GuessNameRound[];
   };
 }
 
@@ -209,7 +193,7 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
   },
   {
     id: "award_far_away",
-    code: "2a",
+    code: "3",
     venue: "restaurant",
     label: "Giải Team Từ Xa Trở Về",
     shortLabel: "Team Từ Xa",
@@ -218,16 +202,16 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
   },
   {
     id: "award_top_f1",
-    code: "2b",
+    code: "4",
     venue: "restaurant",
     label: "Giải Năng Suất Tạo F1 Nhất",
     shortLabel: "Top F1",
-    description: "Bảng vàng bóc tem bí mật Top 3 → Top 1 kèm trống dồn và pháo hoa chúc mừng.",
+    description: "Bảng vàng bóc tem bí mật Top F1 kèm trống dồn, pháo hoa và đồng bộ ảnh cựu sinh viên.",
     accent: "from-yellow-500 to-amber-600",
   },
   {
     id: "award_transformation",
-    code: "2c",
+    code: "5",
     venue: "restaurant",
     label: "Thay Đổi Nhiều Nhất vs Không Đổi",
     shortLabel: "Before / After",
@@ -236,16 +220,16 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
   },
   {
     id: "team_singles",
-    code: "2d",
+    code: "6",
     venue: "restaurant",
     label: "Team Độc Thân Vui Tính TC4",
     shortLabel: "Team Độc Thân",
-    description: "Màn hình giới thiệu hồ sơ cực phẩm độc thân vui tính lớp mình.",
+    description: "Màn hình giới thiệu hồ sơ cực phẩm độc thân vui tính lớp mình lên sân khấu giao lưu.",
     accent: "from-pink-500 to-rose-500",
   },
   {
     id: "birthday_dec",
-    code: "2e",
+    code: "7",
     venue: "restaurant",
     label: "Sinh Nhật Mem Tháng 12",
     shortLabel: "Sinh Nhật T12",
@@ -254,21 +238,12 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
   },
   {
     id: "remote_wishes_video",
-    code: "2f",
+    code: "8",
     venue: "restaurant",
     label: "Video Bạn Ở Xa Không Về Được",
     shortLabel: "Video Bạn Ở Xa",
     description: "Danh sách video lời chúc gửi từ các thành viên đang ở xa không kịp về dự.",
     accent: "from-cyan-500 to-blue-600",
-  },
-  {
-    id: "game_guess_name",
-    code: "2g",
-    venue: "restaurant",
-    label: "Game Đoán Tên Nhận Thưởng",
-    shortLabel: "Game Đoán Tên",
-    description: "Chiếu ảnh kỷ niệm + đếm ngược thời gian + lật đáp án tên từng người + tính điểm.",
-    accent: "from-indigo-500 to-fuchsia-600",
   },
 ];
 
@@ -285,7 +260,7 @@ const DEFAULT_AUDIO_ITEM: SectionAudioConfig = {
 
 export function createDefaultStageConfig(): StageConfig {
   return {
-    version: 1,
+    version: 2,
     updatedAt: new Date().toISOString(),
     eventTitle: "TCDN4 K33 UEH • 15 NĂM HỘI NGỘ",
     eventSubtitle: "2011 – 2026 • Trở về thanh xuân, gắn kết tương lai",
@@ -298,7 +273,6 @@ export function createDefaultStageConfig(): StageConfig {
       team_singles: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc sôi động Team Độc thân" },
       birthday_dec: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Happy Birthday TCDN4" },
       remote_wishes_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền lời chúc từ xa" },
-      game_guess_name: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền Mini-game đoán tên" },
     },
     lecture: {
       bannerTitle: "CHÀO MỪNG TRỞ LẠI GIẢNG ĐƯỜNG UEH",
@@ -353,15 +327,15 @@ export function createDefaultStageConfig(): StageConfig {
       description: "Gắn link video hoặc nạp trực tiếp file .mp4 từ ổ cứng laptop để phát toàn màn hình không độ trễ.",
     },
     farAway: {
-      title: "XIN CẢM ƠN TEAM VƯỢT NGÀN DẶM VỀ HỌP LỚP",
-      subtitle: "Cảm ơn những chuyến bay & chặng đường dài để có mặt trọn vẹn cùng TCDN4",
-      coverImageUrl: "",
+      title: "VINH DANH TEAM VƯỢT NGÀN DẶM VỀ HỌP LỚP",
+      subtitle: "Cảm ơn những chuyến bay & chặng đường xa xôi để có mặt trọn vẹn cùng đại gia đình TCDN4",
+      mcPrompt: "Mời các \"chiến binh đường xa\" bước lên sân khấu nhận quà tri ân, giao lưu và chụp tấm hình kỷ niệm thật rực rỡ nào!",
       members: [],
     },
     topF1: {
-      title: "GIẢI THƯỞNG NĂNG SUẤT NHẤT TC4",
-      subtitle: "Vinh danh những gia đình đông vui & đóng góp tích cực nhất cho thế hệ F1 TCDN4",
-      coverImageUrl: "",
+      title: "GIẢI THƯỞNG NĂNG SUẤT NHẤT TCDN4",
+      subtitle: "Vinh danh những gia đình đông vui & đóng góp tích cực nhất cho đội hình F1 nhí của khóa K33",
+      mcPrompt: "Mời các \"nhà vô địch sản xuất F1\" bước lên sân khấu nhận cúp, bật mí bí kíp và chụp hình lưu niệm cùng cả lớp nào!",
       winners: [
         {
           id: "f1-default-1",
@@ -384,9 +358,9 @@ export function createDefaultStageConfig(): StageConfig {
       ],
     },
     transformation: {
-      title: "THAY ĐỔI NHIỀU NHẤT, ÍT NHẤT",
-      subtitle: "2 gương mặt thay đổi rõ rệt & 1 gương mặt không thay đổi sau 15 năm",
-      coverImageUrl: "",
+      title: "15 NĂM DẬY THÌ THÀNH CÔNG & KHÔNG TUỔI",
+      subtitle: "Ai \"lột xác\" ngoạn mục nhất và ai bị thời gian bỏ quên sau 15 năm rời giảng đường UEH?",
+      mcPrompt: "Mời các nhân vật chính lên sân khấu tạo lại đúng dáng chụp 15 năm trước để cả lớp chiêm ngưỡng & chụp hình kỷ niệm nào!",
       pairs: [
         {
           id: "pair-1",
@@ -424,36 +398,23 @@ export function createDefaultStageConfig(): StageConfig {
       ],
     },
     singles: {
-      title: "TEAM CÒN ZIN — ĐỘC THÂN YÊU ĐỜI",
-      subtitle: "Độc thân sáng giá — vui tính, tự do và luôn cháy hết mình cùng TCDN4!",
-      coverImageUrl: "",
+      title: "TEAM ĐỘC THÂN VUI TÍNH TCDN4",
+      subtitle: "Hội cực phẩm sáng giá — tự do, chất chơi và luôn sẵn sàng cháy hết mình trong mọi cuộc vui!",
+      mcPrompt: "Mời toàn thể cực phẩm Team Độc Thân bước lên sân khấu giao lưu, \"phát tín hiệu vũ trụ\" và làm ngay pô hình chốt đơn thật cháy nhé!",
       members: [],
     },
     birthdayDec: {
       title: "CHÚC MỪNG SINH NHẬT MEM THÁNG 12",
       subtitle: "Happy Birthday các thành viên TCDN4 sinh vào tháng 12 ấm áp",
+      mcPrompt: "Mời các chủ nhân sinh nhật tháng 12 bước lên sân khấu cùng thổi nến, ước nguyện và chụp tấm hình kỷ niệm thật lung linh nhé!",
       wishMessage: "Chúc các bạn tuổi mới thật nhiều sức khỏe, bình an, rực rỡ và luôn giữ lửa tình bạn TCDN4!",
       members: [],
     },
     remoteWishes: {
-      title: "LỜI CHÚC TỪ NHỮNG NGƯỜI BẠN Ở XA",
-      subtitle: "Dù cách trở địa lý nhưng trái tim luôn hướng về đêm hội ngộ TCDN4",
+      title: "LỜI CHÚC TỪ NHỮNG NGƯỜI BẠN PHƯƠNG XA",
+      subtitle: "Dù cách trở địa lý nhưng trái tim vẫn luôn hướng về đêm hội ngộ 15 năm TCDN4",
+      mcPrompt: "Cả hội trường cùng hướng mắt lên màn hình và vỗ tay thật lớn đón nhận tình cảm từ những người bạn phương xa nhé!",
       videos: [],
-    },
-    guessGame: {
-      title: "MINI-GAME: ĐOÁN ĐÚNG TÊN — RINH QUÀ NGAY!",
-      subtitle: "Đoán chính xác toàn bộ tên các gương mặt trong bức ảnh kỷ niệm 15 năm trước",
-      prizeText: "Phần thưởng đặc biệt từ Ban Liên Lạc cho đội/bạn đoán đúng hết!",
-      rounds: [
-        {
-          id: "round-1",
-          title: "Vòng 1 • Bức ảnh thanh xuân K33",
-          imageUrl: "/images/ueh-group.jpg",
-          hint: "Ảnh chụp thời sinh viên tại sân trường UEH — thử gọi tên từ trái sang phải!",
-          timeLimitSec: 45,
-          answers: ["Nguyễn Văn A", "Trần Thị B", "Lê Văn C"],
-        },
-      ],
     },
   };
 }
@@ -476,8 +437,13 @@ export function mergeStageConfig(raw: Partial<StageConfig> | null | undefined): 
   }
 
   return {
-    ...def,
-    ...raw,
+    version: def.version,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : def.updatedAt,
+    eventTitle: typeof raw.eventTitle === "string" && raw.eventTitle.trim() ? raw.eventTitle : def.eventTitle,
+    eventSubtitle:
+      typeof raw.eventSubtitle === "string" && raw.eventSubtitle.trim()
+        ? raw.eventSubtitle
+        : def.eventSubtitle,
     audio: mergedAudio,
     lecture: {
       ...def.lecture,
@@ -489,41 +455,66 @@ export function mergeStageConfig(raw: Partial<StageConfig> | null | undefined): 
       ...(raw.galaJourney || {}),
     },
     farAway: {
-      ...def.farAway,
-      ...(raw.farAway || {}),
+      title: raw.farAway?.title || def.farAway.title,
+      subtitle: raw.farAway?.subtitle || def.farAway.subtitle,
+      mcPrompt: raw.farAway?.mcPrompt || def.farAway.mcPrompt,
       members: Array.isArray(raw.farAway?.members) ? raw.farAway.members : def.farAway.members,
     },
     topF1: {
-      ...def.topF1,
-      ...(raw.topF1 || {}),
+      title: raw.topF1?.title || def.topF1.title,
+      subtitle: raw.topF1?.subtitle || def.topF1.subtitle,
+      mcPrompt: raw.topF1?.mcPrompt || def.topF1.mcPrompt,
       winners: Array.isArray(raw.topF1?.winners) ? raw.topF1.winners : def.topF1.winners,
     },
     transformation: {
-      ...def.transformation,
-      ...(raw.transformation || {}),
+      title: raw.transformation?.title || def.transformation.title,
+      subtitle: raw.transformation?.subtitle || def.transformation.subtitle,
+      mcPrompt: raw.transformation?.mcPrompt || def.transformation.mcPrompt,
       pairs: Array.isArray(raw.transformation?.pairs) ? raw.transformation.pairs : def.transformation.pairs,
     },
     singles: {
-      ...def.singles,
-      ...(raw.singles || {}),
+      title: raw.singles?.title || def.singles.title,
+      subtitle: raw.singles?.subtitle || def.singles.subtitle,
+      mcPrompt: raw.singles?.mcPrompt || def.singles.mcPrompt,
       members: Array.isArray(raw.singles?.members) ? raw.singles.members : def.singles.members,
     },
     birthdayDec: {
-      ...def.birthdayDec,
-      ...(raw.birthdayDec || {}),
+      title: raw.birthdayDec?.title || def.birthdayDec.title,
+      subtitle: raw.birthdayDec?.subtitle || def.birthdayDec.subtitle,
+      mcPrompt: raw.birthdayDec?.mcPrompt || def.birthdayDec.mcPrompt,
+      wishMessage: raw.birthdayDec?.wishMessage || def.birthdayDec.wishMessage,
       members: Array.isArray(raw.birthdayDec?.members) ? raw.birthdayDec.members : def.birthdayDec.members,
     },
     remoteWishes: {
-      ...def.remoteWishes,
-      ...(raw.remoteWishes || {}),
+      title: raw.remoteWishes?.title || def.remoteWishes.title,
+      subtitle: raw.remoteWishes?.subtitle || def.remoteWishes.subtitle,
+      mcPrompt: raw.remoteWishes?.mcPrompt || def.remoteWishes.mcPrompt,
       videos: Array.isArray(raw.remoteWishes?.videos) ? raw.remoteWishes.videos : def.remoteWishes.videos,
     },
-    guessGame: {
-      ...def.guessGame,
-      ...(raw.guessGame || {}),
-      rounds: Array.isArray(raw.guessGame?.rounds) ? raw.guessGame.rounds : def.guessGame.rounds,
-    },
   };
+}
+
+/**
+ * Chia danh sách thẻ thành các hàng cân đối (vd: 7 thẻ -> 4 trên + 3 dưới, 5 thẻ -> 3 + 2, 6 thẻ -> 3 + 3, 9 thẻ -> 5 + 4).
+ */
+export function splitBalancedRows<T>(items: T[], maxPerRowOverride?: number): T[][] {
+  const n = items.length;
+  if (n === 0) return [];
+  const maxPerRow = maxPerRowOverride ?? (n <= 8 ? 4 : 5);
+  if (n <= maxPerRow) return [items];
+
+  const rowCount = Math.ceil(n / maxPerRow);
+  const base = Math.floor(n / rowCount);
+  const extra = n % rowCount;
+
+  const rows: T[][] = [];
+  let cursor = 0;
+  for (let r = 0; r < rowCount; r++) {
+    const size = base + (r < extra ? 1 : 0);
+    rows.push(items.slice(cursor, cursor + size));
+    cursor += size;
+  }
+  return rows;
 }
 
 /** Extract YouTube video ID if the user pastes a YouTube / Shorts / Unlisted link */
