@@ -322,7 +322,7 @@ export default function PolaroidStageSlide({
                       <span className="h-2.5 w-2.5 rounded-full bg-[#FAF9F5]" />
                     </div>
 
-                    <div className="relative aspect-[16/9] max-h-[54vh] w-full overflow-hidden rounded-xl bg-slate-900">
+                    <div className="relative aspect-[16/9] max-h-[50dvh] w-full overflow-hidden rounded-xl bg-slate-900">
                       <img
                         src={bannerUrl}
                         alt={lecture.bannerTitle}
@@ -395,10 +395,10 @@ export default function PolaroidStageSlide({
                     <span className="h-2.5 w-2.5 rounded-full bg-[#FAF9F5]" />
                   </div>
 
-                  {/* Polaroid Media Window */}
+                  {/* Polaroid Media Window (16:9 TV proportional + uncropped image fit) */}
                   <div
-                    className={`relative w-full overflow-hidden rounded-xl bg-slate-900 ${
-                      isVideo ? "aspect-video max-h-[54vh]" : "aspect-[16/10] max-h-[50vh]"
+                    className={`relative w-full overflow-hidden rounded-xl bg-slate-950 ${
+                      isVideo ? "aspect-video max-h-[50dvh]" : "aspect-[16/10] max-h-[48dvh]"
                     }`}
                   >
                     {isVideo ? (
@@ -464,13 +464,21 @@ export default function PolaroidStageSlide({
                         </div>
                       )
                     ) : mediaUrl ? (
-                      <img
-                        src={mediaUrl}
-                        alt={frame.caption || frame.milestone}
-                        className={`h-full w-full object-cover transition-transform duration-[6500ms] ease-out ${
-                          isActive ? "scale-104" : "scale-100"
-                        }`}
-                      />
+                      <>
+                        <img
+                          src={mediaUrl}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-xl"
+                        />
+                        <img
+                          src={mediaUrl}
+                          alt={frame.caption || frame.milestone}
+                          className={`relative z-10 h-full w-full object-contain transition-transform duration-[6500ms] ease-out ${
+                            isActive ? "scale-[1.03]" : "scale-100"
+                          }`}
+                        />
+                      </>
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-400">
                         <Camera size={36} />

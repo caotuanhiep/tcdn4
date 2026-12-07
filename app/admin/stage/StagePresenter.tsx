@@ -503,20 +503,20 @@ export default function StagePresenter({
 
           {/* 2. NHÀ HÀNG: VIDEO HÀNH TRÌNH 15 NĂM */}
           {section === "gala_journey_video" && (
-            <section className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#040D18] via-[#071A2F] to-slate-950 p-6 md:p-10">
-              <div className="mb-4 text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-sky-400/35 bg-sky-500/15 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-sky-300">
-                  <Film size={14} /> Đêm Gala 15 Năm TCDN4
+            <section className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#040D18] via-[#071A2F] to-slate-950 px-5 py-4 md:px-10 md:py-6">
+              <div className="mb-3 text-center">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                  <Film size={13} /> Đêm Gala 15 Năm TCDN4
                 </span>
-                <h1 className="mt-2 text-2xl font-black tracking-tight text-white md:text-4xl">
+                <h1 className="mt-1.5 text-2xl font-black tracking-tight text-white md:text-4xl">
                   {config.galaJourney.title}
                 </h1>
-                <p className="mt-1 text-sm text-slate-300 md:text-base">
+                <p className="mt-0.5 text-xs text-slate-300 md:text-base">
                   {config.galaJourney.subtitle}
                 </p>
               </div>
 
-              <div className="relative flex aspect-video w-full max-w-5xl items-center justify-center overflow-hidden rounded-3xl border border-white/15 bg-black shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
+              <div className="relative flex aspect-video w-full max-w-[min(92vw,calc(64dvh*16/9))] max-h-[64dvh] items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black shadow-[0_30px_90px_rgba(0,0,0,0.75)]">
                 {(() => {
                   const vidUrl = resolveMediaUrl("gala:journey_video", config.galaJourney.videoUrl);
                   const ytId = extractYouTubeId(vidUrl);
@@ -613,12 +613,12 @@ export default function StagePresenter({
               </div>
 
               {isShowingCover("far_away", farAwayCoverUrl) ? (
-                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
-                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                <div className="my-auto flex w-full flex-col items-center justify-center py-2">
+                  <div className="w-full max-w-[min(92vw,1160px)] overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
                     <img
                       src={farAwayCoverUrl}
                       alt={config.farAway.title}
-                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                      className="max-h-[62dvh] w-full rounded-xl object-contain"
                     />
                   </div>
                 </div>
@@ -636,11 +636,11 @@ export default function StagePresenter({
                     const m = config.farAway.members[farAwayFocusIdx];
                     return (
                       <div className="relative flex w-full max-w-3xl flex-col items-center rounded-3xl border border-white/15 bg-white/8 p-8 text-center shadow-2xl backdrop-blur-md">
-                        <div className="h-36 w-36 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
+                        <div className="h-32 w-32 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
                           <img
                             src={m.avatarUrl || "/images/avatar-boy.png"}
                             alt={m.fullName}
-                            className="h-full w-full object-cover"
+                            className="h-full w-full object-cover object-top"
                           />
                         </div>
                         <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-ueh-orange px-4 py-1 text-sm font-black text-white shadow">
@@ -709,7 +709,7 @@ export default function StagePresenter({
                         <img
                           src={m.avatarUrl || "/images/avatar-boy.png"}
                           alt={m.fullName}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover object-top"
                         />
                       </div>
                       <h3 className="mt-3 text-base font-black text-white">{m.fullName}</h3>
@@ -787,12 +787,12 @@ export default function StagePresenter({
               </div>
 
               {isShowingCover("top_f1", topF1CoverUrl) ? (
-                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
-                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                <div className="my-auto flex w-full flex-col items-center justify-center py-2">
+                  <div className="w-full max-w-[min(92vw,1160px)] overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
                     <img
                       src={topF1CoverUrl}
                       alt={config.topF1.title}
-                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                      className="max-h-[62dvh] w-full rounded-xl object-contain"
                     />
                   </div>
                 </div>
@@ -841,11 +841,11 @@ export default function StagePresenter({
 
                         {isRevealed ? (
                           <div className="my-5 flex flex-col items-center">
-                            <div className="h-28 w-28 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
+                            <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
                               <img
                                 src={w.avatarUrl || "/images/avatar-boy.png"}
                                 alt={w.fullName}
-                                className="h-full w-full object-cover"
+                                className="h-full w-full object-cover object-top"
                               />
                             </div>
                             <h2 className="mt-4 text-2xl font-black text-white">{w.fullName}</h2>
@@ -940,10 +940,10 @@ export default function StagePresenter({
 
           {/* 2c. NGƯỜI THAY ĐỔI NHIỀU NHẤT VS KHÔNG THAY ĐỔI GÌ */}
           {section === "award_transformation" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-6 py-7 md:px-12">
+            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-4 py-4 md:px-10 md:py-5">
               <div className="flex flex-col items-center text-center">
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-300">
                     <Award size={13} /> Mục 2c • Thay Đổi Nhiều Nhất & Không Đổi
                   </span>
                   {transformationCoverUrl && (
@@ -980,17 +980,17 @@ export default function StagePresenter({
 
                 {!isShowingCover("transformation", transformationCoverUrl) && (
                   <>
-                    <h1 className="mt-2 text-2xl font-black tracking-tight text-white md:text-4xl">
+                    <h1 className="mt-1.5 text-xl font-black tracking-tight text-white sm:text-2xl md:text-3xl">
                       {config.transformation.title}
                     </h1>
-                    <div className="mt-3 inline-flex rounded-full border border-white/15 bg-slate-950/60 p-1">
+                    <div className="mt-2 inline-flex rounded-full border border-white/15 bg-slate-950/60 p-0.5">
                       <button
                         type="button"
                         onClick={() => {
                           setTransformFilter("all");
                           setTransformIdx(0);
                         }}
-                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                        className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
                           transformFilter === "all"
                             ? "bg-white text-slate-950"
                             : "text-slate-300 hover:text-white"
@@ -1004,7 +1004,7 @@ export default function StagePresenter({
                           setTransformFilter("most_changed");
                           setTransformIdx(0);
                         }}
-                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                        className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
                           transformFilter === "most_changed"
                             ? "bg-ueh-orange text-white"
                             : "text-slate-300 hover:text-white"
@@ -1018,7 +1018,7 @@ export default function StagePresenter({
                           setTransformFilter("unchanged");
                           setTransformIdx(0);
                         }}
-                        className={`rounded-full px-4 py-1 text-xs font-bold transition ${
+                        className={`rounded-full px-3.5 py-1 text-xs font-bold transition ${
                           transformFilter === "unchanged"
                             ? "bg-ueh text-white"
                             : "text-slate-300 hover:text-white"
@@ -1032,12 +1032,12 @@ export default function StagePresenter({
               </div>
 
               {isShowingCover("transformation", transformationCoverUrl) ? (
-                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
-                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                <div className="my-auto flex w-full flex-col items-center justify-center py-2">
+                  <div className="w-full max-w-[min(92vw,1160px)] overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
                     <img
                       src={transformationCoverUrl}
                       alt={config.transformation.title}
-                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                      className="max-h-[62dvh] w-full rounded-xl object-contain"
                     />
                   </div>
                 </div>
@@ -1046,94 +1046,124 @@ export default function StagePresenter({
                   <p className="text-lg font-bold">Chưa có ứng viên ở hạng mục này</p>
                 </div>
               ) : (
-                <div className="mx-auto my-4 flex w-full max-w-5xl flex-col items-center">
-                  <span className="mb-3 rounded-full border border-white/15 bg-white/10 px-4 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                <div className="mx-auto my-auto flex w-full max-w-5xl flex-col items-center py-2">
+                  <span className="mb-2.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
                     {currentPair.category === "most_changed"
                       ? "Hạng mục: Thay đổi rõ rệt"
                       : "Hạng mục: Không thay đổi sau 15 năm"}
                   </span>
 
-                  <div className="grid w-full grid-cols-1 gap-5 md:grid-cols-2">
-                    {/* BEFORE 2011 */}
-                    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/8 p-4 backdrop-blur-sm">
-                      <span className="mb-2 inline-flex self-start rounded-full bg-white/12 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-200">
-                        {currentPair.beforeLabel || "2011 • Ngày ấy"}
-                      </span>
-                      <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-900">
-                        <img
-                          src={resolveMediaUrl(
-                            `transform:before:${currentPair.id}`,
-                            currentPair.beforeImageUrl || "/images/avatar-boy.png"
-                          )}
-                          alt="Ảnh 2011"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                    </div>
-
-                    {/* AFTER 2026 */}
-                    <div className="flex flex-col overflow-hidden rounded-2xl border border-white/20 bg-white/8 p-4 backdrop-blur-sm">
-                      <span className="mb-2 inline-flex self-start rounded-full bg-ueh-orange/25 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-200">
-                        {currentPair.afterLabel || "2026 • Bây giờ"}
-                      </span>
-                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-900">
-                        {transformRevealed[currentPair.id] ? (
-                          <img
-                            src={resolveMediaUrl(
-                              `transform:after:${currentPair.id}`,
-                              currentPair.afterImageUrl || "/images/avatar-boy.png"
-                            )}
-                            alt="Ảnh 2026"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center">
-                            <Sparkles size={40} className="text-amber-300" />
-                            <p className="text-base font-bold text-slate-200">
-                              Đoán xem ai đây sau 15 năm?
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                stageSfx.play("drumroll");
-                                setTimeout(() => {
-                                  setTransformRevealed((p) => ({ ...p, [currentPair.id]: true }));
-                                  stageSfx.play("fanfare");
-                                  triggerFireworks();
-                                }, 1200);
-                              }}
-                              className="rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-xl transition hover:brightness-110"
-                            >
-                              🥁 Lật ảnh 2026
-                            </button>
+                  {/* Balanced 1:1 Square Frames tuned for 16:9 TV & standard screens */}
+                  <div className="flex w-full flex-col items-center justify-center gap-4 sm:flex-row md:gap-8">
+                    {/* BEFORE 2011 (1:1 Square, never crops head/portrait) */}
+                    {(() => {
+                      const beforeSrc = resolveMediaUrl(
+                        `transform:before:${currentPair.id}`,
+                        currentPair.beforeImageUrl || "/images/avatar-boy.png"
+                      );
+                      return (
+                        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/8 p-3 backdrop-blur-sm">
+                          <span className="mb-2 inline-flex self-start rounded-full bg-white/12 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                            {currentPair.beforeLabel || "2011 • Ngày ấy"}
+                          </span>
+                          <div className="relative aspect-square w-[min(43dvh,78vw,420px)] sm:w-[min(43dvh,40vw,420px)] overflow-hidden rounded-xl bg-slate-950">
+                            <img
+                              src={beforeSrc}
+                              alt=""
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-xl"
+                            />
+                            <img
+                              src={beforeSrc}
+                              alt="Ảnh 2011"
+                              className="relative z-10 h-full w-full object-contain"
+                            />
                           </div>
-                        )}
-                      </div>
-                    </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* AFTER 2026 (1:1 Square matching Before identically) */}
+                    {(() => {
+                      const afterSrc = resolveMediaUrl(
+                        `transform:after:${currentPair.id}`,
+                        currentPair.afterImageUrl || "/images/avatar-boy.png"
+                      );
+                      return (
+                        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/20 bg-white/8 p-3 backdrop-blur-sm">
+                          <span className="mb-2 inline-flex self-start rounded-full bg-ueh-orange/25 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                            {currentPair.afterLabel || "2026 • Bây giờ"}
+                          </span>
+                          <div className="relative aspect-square w-[min(43dvh,78vw,420px)] sm:w-[min(43dvh,40vw,420px)] overflow-hidden rounded-xl bg-slate-950">
+                            {transformRevealed[currentPair.id] ? (
+                              <>
+                                <img
+                                  src={afterSrc}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-xl"
+                                />
+                                <img
+                                  src={afterSrc}
+                                  alt="Ảnh 2026"
+                                  className="relative z-10 h-full w-full object-contain"
+                                />
+                              </>
+                            ) : (
+                              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-slate-950 p-6 text-center">
+                                <Sparkles size={38} className="text-amber-300" />
+                                <p className="text-sm font-bold text-slate-200 md:text-base">
+                                  Đoán xem ai đây sau 15 năm?
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    stageSfx.play("drumroll");
+                                    setTimeout(() => {
+                                      setTransformRevealed((p) => ({
+                                        ...p,
+                                        [currentPair.id]: true,
+                                      }));
+                                      stageSfx.play("fanfare");
+                                      triggerFireworks();
+                                    }, 1200);
+                                  }}
+                                  className="rounded-full bg-ueh-orange px-5 py-2 text-xs font-black text-white shadow-xl transition hover:brightness-110 md:text-sm"
+                                >
+                                  🥁 Lật ảnh 2026
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  <div className="mt-4 text-center">
-                    <h2 className="text-2xl font-black text-white md:text-3xl">
+                  <div className="mt-3 text-center">
+                    <h2 className="text-xl font-black text-white md:text-2xl">
                       {transformRevealed[currentPair.id] ? currentPair.fullName : "???"}
                       {transformRevealed[currentPair.id] && currentPair.className
                         ? ` (${currentPair.className})`
                         : ""}
                     </h2>
                     {currentPair.funCaption && (
-                      <p className="mt-1 text-sm italic text-slate-300 md:text-base">
+                      <p className="mt-0.5 text-xs italic text-slate-300 md:text-sm">
                         “{currentPair.funCaption}”
                       </p>
                     )}
                   </div>
 
                   {filteredPairs.length > 1 && (
-                    <div className="mt-4 flex items-center gap-3">
+                    <div className="mt-2.5 flex items-center gap-3">
                       <button
                         type="button"
                         onClick={() =>
-                          setTransformIdx((i) => (i - 1 + filteredPairs.length) % filteredPairs.length)
+                          setTransformIdx(
+                            (i) => (i - 1 + filteredPairs.length) % filteredPairs.length
+                          )
                         }
-                        className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold hover:bg-white/25"
+                        className="rounded-full bg-white/15 px-4 py-1 text-xs font-bold hover:bg-white/25"
                       >
                         ← Cặp trước
                       </button>
@@ -1143,7 +1173,7 @@ export default function StagePresenter({
                       <button
                         type="button"
                         onClick={() => setTransformIdx((i) => (i + 1) % filteredPairs.length)}
-                        className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold hover:bg-white/25"
+                        className="rounded-full bg-white/15 px-4 py-1 text-xs font-bold hover:bg-white/25"
                       >
                         Cặp tiếp →
                       </button>
@@ -1152,7 +1182,7 @@ export default function StagePresenter({
                 </div>
               )}
 
-              <div className="flex justify-center pb-2">
+              <div className="flex justify-center pb-1">
                 {isShowingCover("transformation", transformationCoverUrl) && (
                   <button
                     type="button"
@@ -1160,7 +1190,7 @@ export default function StagePresenter({
                       stageSfx.play("fanfare");
                       triggerFireworks();
                     }}
-                    className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2.5 text-sm font-black text-white shadow-lg hover:brightness-110"
+                    className="inline-flex items-center gap-2 rounded-full bg-ueh-orange px-6 py-2 text-sm font-black text-white shadow-lg hover:brightness-110"
                   >
                     <Sparkles size={16} /> Bắn pháo hoa vinh danh
                   </button>
@@ -1217,12 +1247,12 @@ export default function StagePresenter({
               </div>
 
               {isShowingCover("singles", singlesCoverUrl) ? (
-                <div className="my-auto flex w-full flex-col items-center justify-center py-4">
-                  <div className="w-full max-w-6xl overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
+                <div className="my-auto flex w-full flex-col items-center justify-center py-2">
+                  <div className="w-full max-w-[min(92vw,1160px)] overflow-hidden rounded-2xl bg-white p-2 shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/20">
                     <img
                       src={singlesCoverUrl}
                       alt={config.singles.title}
-                      className="max-h-[68vh] w-full rounded-xl object-contain"
+                      className="max-h-[62dvh] w-full rounded-xl object-contain"
                     />
                   </div>
                 </div>
@@ -1242,11 +1272,11 @@ export default function StagePresenter({
                     return (
                       <div className="relative flex w-full max-w-4xl flex-col items-center gap-6 rounded-3xl border border-white/15 bg-white/8 p-7 shadow-2xl backdrop-blur-md md:flex-row md:p-10">
                         <div className="relative shrink-0">
-                          <div className="h-44 w-44 overflow-hidden rounded-2xl border-4 border-white/30 bg-slate-900 shadow-2xl md:h-56 md:w-56">
+                          <div className="aspect-square w-[min(34dvh,220px)] overflow-hidden rounded-2xl border-4 border-white/30 bg-slate-900 shadow-2xl">
                             <img
                               src={member.avatarUrl || "/images/avatar-girl.png"}
                               alt={member.fullName}
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover object-top"
                             />
                           </div>
                           <span className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-ueh-orange px-4 py-1 text-xs font-black text-white shadow-lg">
@@ -1435,11 +1465,11 @@ export default function StagePresenter({
                           key={m.id}
                           className="flex flex-col items-center rounded-2xl border border-amber-300/30 bg-white/10 p-4 text-center backdrop-blur-sm"
                         >
-                          <div className="h-20 w-20 overflow-hidden rounded-full border-2 border-amber-300 bg-slate-800 shadow-lg">
+                          <div className="h-18 w-18 overflow-hidden rounded-full border-2 border-amber-300 bg-slate-800 shadow-lg">
                             <img
                               src={m.avatarUrl || "/images/avatar-girl.png"}
                               alt={m.fullName}
-                              className="h-full w-full object-cover"
+                              className="h-full w-full object-cover object-top"
                             />
                           </div>
                           <h3 className="mt-2.5 text-base font-black text-white">{m.fullName}</h3>
@@ -1464,26 +1494,26 @@ export default function StagePresenter({
 
           {/* 2f. VIDEO CHIA SẺ CỦA CÁC BẠN Ở XA KHÔNG VỀ ĐƯỢC */}
           {section === "remote_wishes_video" && (
-            <section className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-[#041827] via-[#07263D] to-slate-950 p-5 md:p-8">
+            <section className="flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-5 py-4 md:px-10 md:py-5">
               <div className="text-center">
-                <span className="inline-flex items-center gap-2 rounded-full border border-cyan-300/40 bg-cyan-400/15 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.22em] text-cyan-200">
-                  <Video size={14} /> Mục 2f • Kết nối không khoảng cách
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3.5 py-0.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-amber-300">
+                  <Video size={13} /> Mục 2f • Kết nối không khoảng cách
                 </span>
-                <h1 className="mt-2 text-2xl font-black text-white md:text-4xl">
+                <h1 className="mt-1.5 text-xl font-black text-white md:text-3xl">
                   {config.remoteWishes.title}
                 </h1>
               </div>
 
               {config.remoteWishes.videos.length === 0 ? (
                 <div className="my-auto text-center text-slate-300">
-                  <Video size={50} className="mx-auto mb-3 text-cyan-400/60" />
+                  <Video size={48} className="mx-auto mb-3 text-slate-400" />
                   <p className="text-lg font-bold">Chưa có video chia sẻ từ các bạn ở xa</p>
                   <p className="text-sm text-slate-400">
-                    Thêm các video chúc mừng trong mục <strong>2f. Video Bạn Ở Xa</strong> (hỗ trợ upload, link YouTube hoặc file máy tính).
+                    Thêm các video chúc mừng trong mục <strong>2f. Video Bạn Ở Xa</strong>.
                   </p>
                 </div>
               ) : (
-                <div className="mx-auto my-3 flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 lg:flex-row">
+                <div className="mx-auto my-2 flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 lg:flex-row lg:items-center">
                   {/* Active Video Player */}
                   {(() => {
                     const active =
@@ -1493,8 +1523,8 @@ export default function StagePresenter({
                     const vidUrl = resolveMediaUrl(`remote:video:${active.id}`, active.videoUrl);
                     const ytId = extractYouTubeId(vidUrl);
                     return (
-                      <div className="flex min-h-0 flex-1 flex-col">
-                        <div className="relative flex aspect-video w-full flex-1 items-center justify-center overflow-hidden rounded-3xl border border-cyan-300/25 bg-black shadow-2xl">
+                      <div className="flex min-h-0 flex-1 flex-col items-center">
+                        <div className="relative flex aspect-video max-h-[56dvh] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl">
                           {ytId ? (
                             <iframe
                               src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`}
@@ -1516,7 +1546,7 @@ export default function StagePresenter({
                                 setVideoPlayingDuck(false);
                                 stageSfx.play("applause");
                               }}
-                              className="h-full w-full object-contain bg-black"
+                              className="h-full w-full bg-black object-contain"
                             />
                           ) : (
                             <div className="text-center text-slate-400">
@@ -1525,18 +1555,20 @@ export default function StagePresenter({
                             </div>
                           )}
                         </div>
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/8 px-4 py-3">
+                        <div className="mt-2.5 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/8 px-4 py-2.5">
                           <div>
-                            <h2 className="text-lg font-black text-white">
+                            <h2 className="text-base font-black text-white">
                               {active.senderName}
                               {active.className ? ` • ${active.className}` : ""}
                             </h2>
-                            <p className="text-xs font-semibold text-cyan-200">
+                            <p className="text-xs font-semibold text-amber-200">
                               📍 Gửi từ: {active.location || "Phương xa"}
                             </p>
                           </div>
                           {active.message && (
-                            <p className="max-w-lg text-sm italic text-slate-200">“{active.message}”</p>
+                            <p className="max-w-lg text-xs italic text-slate-200 md:text-sm">
+                              “{active.message}”
+                            </p>
                           )}
                         </div>
                       </div>
@@ -1544,24 +1576,24 @@ export default function StagePresenter({
                   })()}
 
                   {/* Playlist Sidebar */}
-                  <div className="flex w-full gap-2 overflow-x-auto lg:w-72 lg:flex-col lg:overflow-y-auto">
+                  <div className="flex max-h-[62dvh] w-full gap-2 overflow-x-auto lg:w-68 lg:flex-col lg:overflow-y-auto">
                     {config.remoteWishes.videos.map((v, idx) => (
                       <button
                         key={v.id}
                         type="button"
                         onClick={() => setRemoteVideoIdx(idx)}
-                        className={`flex shrink-0 items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                        className={`flex shrink-0 items-center gap-3 rounded-xl border p-2.5 text-left transition ${
                           idx === remoteVideoIdx
-                            ? "border-cyan-400 bg-cyan-500/20 text-white shadow"
+                            ? "border-amber-300/60 bg-white/15 text-white shadow"
                             : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
                         }`}
                       >
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-400/20 font-black text-cyan-200">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 font-black text-amber-200">
                           {idx + 1}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-black">{v.senderName}</p>
-                          <p className="truncate text-xs text-cyan-200/80">{v.location}</p>
+                          <p className="truncate text-xs font-black">{v.senderName}</p>
+                          <p className="truncate text-[11px] text-slate-300">{v.location}</p>
                         </div>
                       </button>
                     ))}
@@ -1573,67 +1605,78 @@ export default function StagePresenter({
 
           {/* 2g. TRÒ CHƠI ĐOÁN TÊN NHẬN THƯỞNG QUA ẢNH */}
           {section === "game_guess_name" && (
-            <section className="flex h-full w-full flex-col justify-between overflow-y-auto bg-gradient-to-br from-[#160A36] via-[#1B1248] to-[#081529] p-5 md:p-8">
+            <section className="flex h-full w-full flex-col justify-between overflow-hidden bg-gradient-to-b from-[#071524] via-[#0B1E33] to-[#050E18] px-5 py-4 md:px-10 md:py-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-fuchsia-300/40 bg-fuchsia-500/20 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-fuchsia-200">
-                    <Gamepad2 size={14} /> Mini-Game 2g
+                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                    <Gamepad2 size={13} /> Mini-Game 2g
                   </span>
-                  <h1 className="mt-1 text-xl font-black text-white md:text-3xl">
+                  <h1 className="mt-1 text-lg font-black text-white md:text-2xl">
                     {config.guessGame.title}
                   </h1>
                 </div>
 
                 {/* Live Score & Timer */}
-                <div className="flex items-center gap-3 pr-20">
-                  <div className="rounded-2xl border border-amber-300/40 bg-amber-400/15 px-4 py-2 text-center">
-                    <p className="text-[10px] font-bold uppercase text-amber-200">Điểm số</p>
-                    <p className="text-2xl font-black text-amber-300">{gameScore}</p>
+                <div className="flex items-center gap-2.5 pr-20">
+                  <div className="rounded-xl border border-white/15 bg-white/8 px-3.5 py-1.5 text-center">
+                    <p className="text-[10px] font-bold uppercase text-slate-300">Điểm số</p>
+                    <p className="text-xl font-black text-amber-300">{gameScore}</p>
                   </div>
                   <div
-                    className={`rounded-2xl border px-4 py-2 text-center ${
+                    className={`rounded-xl border px-3.5 py-1.5 text-center ${
                       gameTimeLeft <= 10
                         ? "border-rose-400 bg-rose-500/25 text-rose-200"
-                        : "border-white/20 bg-white/10 text-white"
+                        : "border-white/15 bg-white/8 text-white"
                     }`}
                   >
                     <p className="text-[10px] font-bold uppercase opacity-80">Thời gian</p>
-                    <p className="text-2xl font-black tabular-nums">{gameTimeLeft}s</p>
+                    <p className="text-xl font-black tabular-nums">{gameTimeLeft}s</p>
                   </div>
                 </div>
               </div>
 
               {!activeRound ? (
                 <div className="my-auto text-center text-slate-300">
-                  <Gamepad2 size={50} className="mx-auto mb-3 text-fuchsia-400/60" />
+                  <Gamepad2 size={48} className="mx-auto mb-3 text-slate-400" />
                   <p className="text-lg font-bold">Chưa có vòng chơi nào</p>
                 </div>
               ) : (
-                <div className="mx-auto my-3 grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
-                  {/* Photo Canvas */}
-                  <div className="flex flex-col lg:col-span-8">
-                    <div className="relative flex aspect-[16/10] w-full flex-1 items-center justify-center overflow-hidden rounded-3xl border-2 border-fuchsia-300/35 bg-slate-950 shadow-2xl">
-                      <img
-                        src={resolveMediaUrl(
-                          `game:round:${activeRound.id}`,
-                          activeRound.imageUrl || "/images/ueh-group.jpg"
-                        )}
-                        alt={activeRound.title}
-                        className="h-full w-full object-contain"
-                      />
-                      <div className="absolute left-4 top-4 rounded-full bg-slate-950/75 px-4 py-1.5 text-xs font-black text-amber-300 backdrop-blur-md">
-                        {activeRound.title}
-                      </div>
-                    </div>
+                <div className="mx-auto my-2 grid min-h-0 w-full max-w-6xl flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
+                  {/* Photo Canvas tuned for 16:9 TV */}
+                  <div className="flex min-h-0 flex-col lg:col-span-8">
+                    {(() => {
+                      const roundImg = resolveMediaUrl(
+                        `game:round:${activeRound.id}`,
+                        activeRound.imageUrl || "/images/ueh-group.jpg"
+                      );
+                      return (
+                        <div className="relative flex max-h-[60dvh] w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-slate-950 shadow-2xl">
+                          <img
+                            src={roundImg}
+                            alt=""
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl"
+                          />
+                          <img
+                            src={roundImg}
+                            alt={activeRound.title}
+                            className="relative z-10 h-full w-full object-contain"
+                          />
+                          <div className="absolute left-3 top-3 z-20 rounded-full bg-slate-950/80 px-3.5 py-1 text-xs font-black text-amber-300 backdrop-blur-md">
+                            {activeRound.title}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {activeRound.hint && (
-                      <p className="mt-2.5 rounded-xl bg-white/8 px-4 py-2 text-sm text-fuchsia-100">
+                      <p className="mt-2 rounded-xl bg-white/8 px-3.5 py-1.5 text-xs text-slate-200 md:text-sm">
                         💡 <strong>Gợi ý:</strong> {activeRound.hint}
                       </p>
                     )}
                   </div>
 
                   {/* Game Controls & Answer Reveal Panel */}
-                  <div className="flex flex-col justify-between gap-4 rounded-3xl border border-white/15 bg-white/8 p-5 backdrop-blur-md lg:col-span-4">
+                  <div className="flex max-h-[66dvh] flex-col justify-between gap-3 overflow-y-auto rounded-2xl border border-white/15 bg-white/8 p-4 backdrop-blur-md lg:col-span-4">
                     <div>
                       <div className="flex flex-wrap gap-2">
                         <button
