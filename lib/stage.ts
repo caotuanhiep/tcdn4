@@ -14,6 +14,10 @@ export interface SectionAudioConfig {
   musicTitle: string;
   volume: number; // 0 to 1
   loop: boolean;
+  startSec?: number | null; // Giây bắt đầu phát (vd: 45 = 0:45)
+  endSec?: number | null; // Giây kết thúc phát (vd: 90 = 1:30; trống = hết bài)
+  fadeInSec?: number; // Thời gian lớn dần (giây, mặc định 1.5s)
+  fadeOutSec?: number; // Thời gian nhỏ dần trước khi kết thúc/lặp (giây, mặc định 2s)
 }
 
 export interface PolaroidFrame {
@@ -267,6 +271,10 @@ const DEFAULT_AUDIO_ITEM: SectionAudioConfig = {
   musicTitle: "",
   volume: 0.75,
   loop: true,
+  startSec: null,
+  endSec: null,
+  fadeInSec: 1.5,
+  fadeOutSec: 2,
 };
 
 export function createDefaultStageConfig(): StageConfig {
@@ -512,4 +520,32 @@ export function isDecemberBirthday(birthday?: string | null): { match: boolean; 
     if (m === 12) return { match: true, label: `${String(d).padStart(2, "0")}/12` };
   }
   return { match: false, label: "" };
+}
+
+/** Parse "mm:ss", "hh:mm:ss", or plain seconds string into seconds (or null if empty/invalid) */
+export function parseTimeToSec(input: string): number | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
+  }
+  const parts = trimmed.split(":").map((p) => Number(p.trim()));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  if (parts.length === 2) {
+    return Math.round((parts[0] * 60 + parts[1]) * 10) / 10;
+  }
+  if (parts.length === 3) {
+    return Math.round((parts[0] * 3600 + parts[1] * 60 + parts[2]) * 10) / 10;
+  }
+  return null;
+}
+
+/** Format seconds into "m:ss" (returns "" when null/undefined) */
+export function formatSecToTime(sec?: number | null): string {
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return "";
+  const total = Math.floor(sec);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
 }

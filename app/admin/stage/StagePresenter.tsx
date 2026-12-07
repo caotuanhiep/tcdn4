@@ -36,11 +36,12 @@ import {
 } from "lucide-react";
 import {
   extractYouTubeId,
+  formatSecToTime,
   STAGE_SECTIONS,
   type StageConfig,
   type StageSectionId,
 } from "@/lib/stage";
-import { fadeAudioVolume, stageSfx } from "@/lib/stage-audio";
+import { stageSfx } from "@/lib/stage-audio";
 import PolaroidStageSlide from "./PolaroidStageSlide";
 import StageConfetti from "./StageConfetti";
 
@@ -61,7 +62,9 @@ export default function StagePresenter({
 }: StagePresenterProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const cancelFadeRef = useRef<(() => void) | null>(null);
+  const envelopeRafRef = useRef<number>(0);
+  const targetGainRef = useRef<number>(0.75);
+  const currentGainRef = useRef<number>(0.75);
 
   const [section, setSection] = useState<StageSectionId>(initialSection);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -156,12 +159,26 @@ export default function StagePresenter({
     }
   }, []);
 
-  // Section audio resolution + auto-play when switching section
+  // Section audio resolution + auto-play with start/end trim & fade-in / fade-out
   const currentAudioCfg = config.audio[section];
   const currentMusicUrl = resolveMediaUrl(`audio:${section}`, currentAudioCfg?.musicUrl || "");
+  const audioStartSec = Math.max(0, currentAudioCfg?.startSec ?? 0);
+  const audioEndSec =
+    currentAudioCfg?.endSec && currentAudioCfg.endSec > audioStartSec
+      ? currentAudioCfg.endSec
+      : null;
+  const audioFadeInSec = Math.max(0, currentAudioCfg?.fadeInSec ?? 1.5);
+  const audioFadeOutSec = Math.max(0, currentAudioCfg?.fadeOutSec ?? 2);
+  const audioLoop = currentAudioCfg?.loop ?? true;
+
+  // Keep target gain updated smoothly (muted / slider / video ducking)
+  useEffect(() => {
+    targetGainRef.current = muted ? 0 : videoPlayingDuck ? masterVolume * 0.14 : masterVolume;
+  }, [muted, masterVolume, videoPlayingDuck]);
 
   useEffect(() => {
     if (!open) {
+      cancelAnimationFrame(envelopeRafRef.current);
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.currentTime = 0;
@@ -173,54 +190,158 @@ export default function StagePresenter({
     const audio = audioRef.current;
     if (!audio) return;
 
-    cancelFadeRef.current?.();
+    cancelAnimationFrame(envelopeRafRef.current);
 
     const baseVol = currentAudioCfg?.volume ?? 0.75;
     setMasterVolume(baseVol);
+    targetGainRef.current = muted ? 0 : videoPlayingDuck ? baseVol * 0.14 : baseVol;
+    currentGainRef.current = targetGainRef.current;
 
     if (!currentMusicUrl) {
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
       setMusicPlaying(false);
-      // Instant festive chime for birthday if no custom MP3 uploaded yet
       if (section === "birthday_dec") {
         stageSfx.play("birthday");
       }
       return;
     }
 
+    let cancelled = false;
+    // Handle looping manually so startSec / endSec + fadeOut / fadeIn execute seamlessly
+    audio.loop = false;
     audio.src = currentMusicUrl;
-    audio.loop = currentAudioCfg?.loop ?? true;
-    audio.volume = 0;
+    audio.volume = audioFadeInSec > 0 ? 0 : targetGainRef.current;
 
-    const targetVol = muted ? 0 : videoPlayingDuck ? baseVol * 0.14 : baseVol;
-    const playPromise = audio.play();
-    if (playPromise) {
-      playPromise
-        .then(() => {
-          setMusicPlaying(true);
-          cancelFadeRef.current = fadeAudioVolume(audio, targetVol, 850);
-        })
-        .catch(() => {
-          setMusicPlaying(false);
-        });
+    const startPlaybackAtTrim = () => {
+      if (cancelled) return;
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      const safeStart = dur > 0 ? Math.min(audioStartSec, Math.max(0, dur - 0.5)) : audioStartSec;
+      try {
+        audio.currentTime = safeStart;
+      } catch {
+        // ignore if not seekable yet
+      }
+      audio.volume = audioFadeInSec > 0 ? 0 : targetGainRef.current;
+      const playPromise = audio.play();
+      if (playPromise) {
+        playPromise
+          .then(() => {
+            if (!cancelled) setMusicPlaying(true);
+          })
+          .catch(() => {
+            if (!cancelled) setMusicPlaying(false);
+          });
+      }
+    };
+
+    if (audio.readyState >= 1) {
+      startPlaybackAtTrim();
+    } else {
+      audio.addEventListener("loadedmetadata", startPlaybackAtTrim, { once: true });
+      audio.load();
     }
-  }, [open, section, currentMusicUrl, currentAudioCfg?.loop, currentAudioCfg?.volume]);
 
-  // Adjust volume smoothly on mute / slider / video ducking
+    return () => {
+      cancelled = true;
+      audio.removeEventListener("loadedmetadata", startPlaybackAtTrim);
+    };
+  }, [
+    open,
+    section,
+    currentMusicUrl,
+    currentAudioCfg?.volume,
+    audioStartSec,
+    audioFadeInSec,
+  ]);
+
+  // Continuous RAF envelope for real-time fade-in, fade-out, smooth ducking, and trim looping
   useEffect(() => {
+    if (!open || !currentMusicUrl || !musicPlaying) {
+      cancelAnimationFrame(envelopeRafRef.current);
+      return;
+    }
+
     const audio = audioRef.current;
-    if (!audio || !open || !currentMusicUrl) return;
-    cancelFadeRef.current?.();
-    const target = muted ? 0 : videoPlayingDuck ? masterVolume * 0.14 : masterVolume;
-    cancelFadeRef.current = fadeAudioVolume(audio, target, 450);
-  }, [muted, masterVolume, videoPlayingDuck, open, currentMusicUrl]);
+    if (!audio) return;
+
+    const tick = () => {
+      if (!audio || audio.paused) {
+        setMusicPlaying(false);
+        return;
+      }
+
+      // Smoothly interpolate master/duck gain so ducking & mute never pop
+      currentGainRef.current += (targetGainRef.current - currentGainRef.current) * 0.12;
+
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      const effectiveEnd = audioEndSec
+        ? dur > 0
+          ? Math.min(audioEndSec, dur)
+          : audioEndSec
+        : dur;
+
+      const t = audio.currentTime;
+      let env = 1;
+
+      const elapsed = t - audioStartSec;
+      if (audioFadeInSec > 0 && elapsed < audioFadeInSec) {
+        env = Math.min(env, Math.max(0, elapsed / audioFadeInSec));
+      }
+
+      if (effectiveEnd > audioStartSec && audioFadeOutSec > 0) {
+        const remaining = effectiveEnd - t;
+        if (remaining <= audioFadeOutSec) {
+          env = Math.min(env, Math.max(0, remaining / audioFadeOutSec));
+        }
+      }
+
+      audio.volume = Math.max(0, Math.min(1, currentGainRef.current * env));
+
+      if (effectiveEnd > audioStartSec && t >= effectiveEnd - 0.08) {
+        if (audioLoop) {
+          audio.currentTime = audioStartSec;
+          audio.volume = audioFadeInSec > 0 ? 0 : currentGainRef.current;
+        } else {
+          audio.pause();
+          setMusicPlaying(false);
+          return;
+        }
+      }
+
+      envelopeRafRef.current = requestAnimationFrame(tick);
+    };
+
+    envelopeRafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(envelopeRafRef.current);
+  }, [
+    open,
+    currentMusicUrl,
+    musicPlaying,
+    audioStartSec,
+    audioEndSec,
+    audioFadeInSec,
+    audioFadeOutSec,
+    audioLoop,
+  ]);
 
   const toggleMusic = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !currentMusicUrl) return;
     if (audio.paused) {
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      const effectiveEnd = audioEndSec
+        ? dur > 0
+          ? Math.min(audioEndSec, dur)
+          : audioEndSec
+        : dur;
+      if (
+        audio.currentTime < audioStartSec ||
+        (effectiveEnd > audioStartSec && audio.currentTime >= effectiveEnd - 0.25)
+      ) {
+        audio.currentTime = audioStartSec;
+      }
       void audio
         .play()
         .then(() => setMusicPlaying(true))
@@ -229,7 +350,7 @@ export default function StagePresenter({
       audio.pause();
       setMusicPlaying(false);
     }
-  }, [currentMusicUrl]);
+  }, [currentMusicUrl, audioStartSec, audioEndSec]);
 
   // Reset video ducking on section change
   useEffect(() => {
@@ -1443,6 +1564,12 @@ export default function StagePresenter({
                         ? currentAudioCfg?.musicTitle || "Nhạc nền đang gắn"
                         : "Chưa gắn MP3 mục này"}
                     </span>
+                    {currentMusicUrl && (audioStartSec > 0 || audioEndSec) && (
+                      <span className="rounded-full bg-black/25 px-1.5 py-0.5 text-[10px] font-black tabular-nums">
+                        {formatSecToTime(audioStartSec) || "0:00"}→
+                        {audioEndSec ? formatSecToTime(audioEndSec) : "∞"}
+                      </span>
+                    )}
                   </button>
 
                   <button

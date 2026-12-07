@@ -47,6 +47,7 @@ import {
   type TransformationPair,
 } from "@/lib/stage";
 import MediaPickerField from "./stage/MediaPickerField";
+import AudioTrimEditor from "./stage/AudioTrimEditor";
 import StagePresenter from "./stage/StagePresenter";
 
 interface GalleryQuickItem {
@@ -766,6 +767,25 @@ export default function StagePanel() {
               />
             </div>
           </div>
+
+          <AudioTrimEditor
+            audioConfig={activeAudio}
+            resolvedAudioUrl={
+              localOverrides[`audio:${editingSection}`] || activeAudio.musicUrl || ""
+            }
+            onChange={(patch) =>
+              updateConfig((prev) => ({
+                ...prev,
+                audio: {
+                  ...prev.audio,
+                  [editingSection]: {
+                    ...prev.audio[editingSection],
+                    ...patch,
+                  },
+                },
+              }))
+            }
+          />
         </div>
 
         {/* SECTION-SPECIFIC EDITORS */}
