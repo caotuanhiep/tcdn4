@@ -32,8 +32,10 @@ import { useAlumniData } from "@/components/AlumniDataProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   createDefaultStageConfig,
+  formatSecToTime,
   isDecemberBirthday,
   mergeStageConfig,
+  parseTimeToSec,
   STAGE_SECTIONS,
   type AwardNominee,
   type BirthdayMember,
@@ -73,7 +75,7 @@ function uid(prefix: string) {
 }
 
 export default function StagePanel() {
-  const { profiles } = useAlumniData();
+  const { profiles, registrations } = useAlumniData();
   const toast = useToast();
 
   const [config, setConfig] = useState<StageConfig>(() => createDefaultStageConfig());
@@ -81,6 +83,7 @@ export default function StagePanel() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [editingSection, setEditingSection] = useState<StageSectionId>("lecture_polaroid");
+  const autoHydratedRef = useRef(false);
 
   // Fullscreen Stage Presenter state
   const [presenterOpen, setPresenterOpen] = useState(false);
@@ -211,39 +214,59 @@ export default function StagePanel() {
     }
   };
 
-  // Sync helpers (Team từ xa, Độc thân, Sinh nhật T12 — riêng Top F1 KHÔNG tự lấy từ danh bạ)
-  const syncFarAwayFromProfiles = () => {
-    const candidates = profiles.filter((p) => {
-      const region = (p.location_region || "").toLowerCase();
-      const spec = (p.specific_location || "").toLowerCase();
-      const attending =
-        p.attendance_status === "attending" || p.attendance_status === "attending_free";
-      const isFar =
-        region === "overseas" ||
-        region === "hn" ||
-        region === "other" ||
-        (region !== "hcm" &&
-          Boolean(spec) &&
-          !spec.includes("hồ chí minh") &&
-          !spec.includes("hcm") &&
-          !spec.includes("sài gòn"));
-      return isFar && (attending || !p.attendance_status);
+  // Build non-HCM attending members list (including provinces & overseas)
+  const buildFarAwayMembers = useCallback((): AwardNominee[] => {
+    const hcmRegex =
+      /hồ chí minh|ho chi minh|tp\.?\s*hcm|\bhcm\b|sài gòn|sai gon|thủ đức|thu duc|quận\s*\d+|q\.\s*\d+|bình thạnh|tân bình|tân phú|phú nhuận|gò vấp|bình tân|nhà bè|hóc môn|củ chi|bình chánh|cần giờ/i;
+
+    const attendingRegIds = new Set<string>();
+    const attendingRegPhones = new Set<string>();
+    registrations.forEach((r) => {
+      if (r.registrationType !== "shirt_only") {
+        if (r.id) attendingRegIds.add(r.id.toLowerCase());
+        const digits = (r.phone || "").replace(/\D/g, "");
+        if (digits.length >= 9) attendingRegPhones.add(digits);
+      }
     });
 
-    if (candidates.length === 0) {
-      toast.info("Chưa tìm thấy thành viên nào ngoài TP.HCM trong Danh bạ.");
-      return;
-    }
+    const candidates = profiles.filter((p) => {
+      const pid = (p.id || "").toLowerCase();
+      const pPhone = (p.phone || "").replace(/\D/g, "");
+      const isAttending =
+        p.attendance_status === "attending" ||
+        p.attendance_status === "attending_free" ||
+        attendingRegIds.has(pid) ||
+        (pPhone.length >= 9 && attendingRegPhones.has(pPhone));
 
-    const mapped: AwardNominee[] = candidates.map((p) => {
+      if (!isAttending) return false;
+
+      const region = (p.location_region || "").toLowerCase();
+      const spec = (p.specific_location || "").trim();
+      const addr = (p.delivery_address || "").trim();
+      const locText = spec || addr;
+
+      if (region === "overseas" || region === "hn" || region === "other" || region === "dn") {
+        return true;
+      }
+      if (p.attendance_status === "attending_free") return true;
+      if (locText && !hcmRegex.test(locText) && region !== "hcm") {
+        return true;
+      }
+      if (spec && !hcmRegex.test(spec) && spec.length >= 3) {
+        return true;
+      }
+      return false;
+    });
+
+    return candidates.map((p) => {
       const regionLabel =
         p.location_region === "overseas"
           ? "Từ nước ngoài trở về"
           : p.location_region === "hn"
           ? "Hà Nội / Miền Bắc"
-          : p.specific_location || "Tỉnh/Thành khác";
+          : p.specific_location || "Tỉnh xa về dự";
       return {
-        id: uid("far"),
+        id: `far-${p.id}`,
         profileId: p.id,
         fullName: p.full_name || "Cựu SV TCDN4",
         className: p.class_name || "",
@@ -252,37 +275,76 @@ export default function StagePanel() {
         note: [p.job_title, p.company].filter(Boolean).join(" • "),
       };
     });
+  }, [profiles, registrations]);
+
+  const buildSinglesMembers = useCallback((): SingleMemberCard[] => {
+    return profiles
+      .filter((p) => p.marital_status === "single")
+      .map((p) => ({
+        id: `single-${p.id}`,
+        profileId: p.id,
+        fullName: p.full_name || "Cựu SV TCDN4",
+        className: p.class_name || "",
+        avatarUrl: p.avatar_url || "",
+        jobInfo: [p.job_title, p.company].filter(Boolean).join(" tại "),
+        location: p.specific_location || "",
+        slogan: "",
+      }));
+  }, [profiles]);
+
+  // Auto-populate Team từ xa (không ở HCM nhưng vẫn về dự) & Team độc thân khi mở Admin nếu danh sách đang trống
+  useEffect(() => {
+    if (loading || profiles.length === 0 || autoHydratedRef.current) return;
+    autoHydratedRef.current = true;
+
+    setConfig((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      if (prev.farAway.members.length === 0) {
+        const autoFar = buildFarAwayMembers();
+        if (autoFar.length > 0) {
+          next.farAway = { ...prev.farAway, members: autoFar };
+          changed = true;
+        }
+      }
+      if (prev.singles.members.length === 0) {
+        const autoSingles = buildSinglesMembers();
+        if (autoSingles.length > 0) {
+          next.singles = { ...prev.singles, members: autoSingles };
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [loading, profiles.length, buildFarAwayMembers, buildSinglesMembers]);
+
+  // Sync helpers (Team từ xa, Độc thân, Sinh nhật T12 — riêng Top F1 KHÔNG tự lấy từ danh bạ)
+  const syncFarAwayFromProfiles = () => {
+    const mapped = buildFarAwayMembers();
+    if (mapped.length === 0) {
+      toast.info("Chưa tìm thấy thành viên ngoài TP.HCM đã đăng ký tham dự trong Danh bạ.");
+      return;
+    }
 
     updateConfig((prev) => ({
       ...prev,
       farAway: { ...prev.farAway, members: mapped },
     }));
-    toast.success(`Đã đồng bộ ${mapped.length} thành viên từ xa từ Danh bạ!`);
+    toast.success(`Đã nạp ${mapped.length} thành viên ở tỉnh / nước ngoài về dự!`);
   };
 
   const syncSinglesFromProfiles = () => {
-    const singles = profiles.filter((p) => p.marital_status === "single");
-    if (singles.length === 0) {
+    const mapped = buildSinglesMembers();
+    if (mapped.length === 0) {
       toast.info("Chưa có thành viên nào để trạng thái 'Độc thân' trong Danh bạ.");
       return;
     }
-
-    const mapped: SingleMemberCard[] = singles.map((p) => ({
-      id: uid("single"),
-      profileId: p.id,
-      fullName: p.full_name || "Cựu SV TCDN4",
-      className: p.class_name || "",
-      avatarUrl: p.avatar_url || "",
-      jobInfo: [p.job_title, p.company].filter(Boolean).join(" tại "),
-      location: p.specific_location || "",
-      slogan: p.bio || "Độc thân vui tính — luôn sẵn sàng cháy hết mình cùng TCDN4!",
-    }));
 
     updateConfig((prev) => ({
       ...prev,
       singles: { ...prev.singles, members: mapped },
     }));
-    toast.success(`Đã đồng bộ ${mapped.length} thành viên Team Độc thân!`);
+    toast.success(`Đã nạp ${mapped.length} thành viên Team Độc thân!`);
   };
 
   const syncBirthdayDecFromProfiles = () => {
@@ -1221,6 +1283,85 @@ export default function StagePanel() {
                         }}
                         onClearLocalOverride={handleClearLocalOverride}
                       />
+
+                      {/* Timing controls: Video start->end trim OR per-image slide duration */}
+                      {isVideo ? (
+                        <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-2.5">
+                          <div>
+                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                              Chạy từ giây (mm:ss)
+                            </label>
+                            <input
+                              type="text"
+                              defaultValue={formatSecToTime(frame.videoStartSec)}
+                              key={`vs-${frame.id}-${frame.videoStartSec ?? ""}`}
+                              onBlur={(e) => {
+                                const parsed = parseTimeToSec(e.target.value);
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  lecture: {
+                                    ...prev.lecture,
+                                    frames: prev.lecture.frames.map((f) =>
+                                      f.id === frame.id ? { ...f, videoStartSec: parsed } : f
+                                    ),
+                                  },
+                                }));
+                              }}
+                              placeholder="0:00 (từ đầu)"
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                              Tới giây (mm:ss · tự chuyển slide)
+                            </label>
+                            <input
+                              type="text"
+                              defaultValue={formatSecToTime(frame.videoEndSec)}
+                              key={`ve-${frame.id}-${frame.videoEndSec ?? ""}`}
+                              onBlur={(e) => {
+                                const parsed = parseTimeToSec(e.target.value);
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  lecture: {
+                                    ...prev.lecture,
+                                    frames: prev.lecture.frames.map((f) =>
+                                      f.id === frame.id ? { ...f, videoEndSec: parsed } : f
+                                    ),
+                                  },
+                                }));
+                              }}
+                              placeholder="Trống = chạy hết clip"
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-3">
+                          <label className="text-[11px] font-bold text-slate-600">
+                            Thời gian dừng khung ảnh này (giây):
+                          </label>
+                          <input
+                            type="number"
+                            min={3}
+                            max={60}
+                            value={frame.durationSec ?? config.lecture.slideIntervalSec ?? 6}
+                            onChange={(e) => {
+                              const val = Math.max(3, Number(e.target.value) || 6);
+                              updateConfig((prev) => ({
+                                ...prev,
+                                lecture: {
+                                  ...prev.lecture,
+                                  frames: prev.lecture.frames.map((f) =>
+                                    f.id === frame.id ? { ...f, durationSec: val } : f
+                                  ),
+                                },
+                              }));
+                            }}
+                            className="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-800"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

@@ -13,11 +13,11 @@ import PaymentSettingsPanel from "./PaymentSettingsPanel";
 import CommitteePanel from "./CommitteePanel";
 import StagePanel from "./StagePanel";
 
-type Tab = "registrations" | "stage" | "users" | "zalobot" | "payment" | "committee" | "images";
+type Tab = "stage" | "registrations" | "users" | "zalobot" | "payment" | "committee" | "images";
 
 const TABS = [
-  { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", icon: CalendarCheck },
   { id: "stage" as Tab, label: "Sân khấu & Trình chiếu", icon: Clapperboard },
+  { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", icon: CalendarCheck },
   { id: "users" as Tab, label: "Danh bạ cựu sinh viên", icon: Users },
   { id: "zalobot" as Tab, label: "Đấu nối Bot Zalo", icon: Bot },
   { id: "payment" as Tab, label: "Cấu hình Ngân hàng & QR", icon: CreditCard },
@@ -28,8 +28,8 @@ const TABS = [
 export default function AdminShell() {
   const { user, loading, isAdmin } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("registrations");
-  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["registrations"]));
+  const [tab, setTab] = useState<Tab>("stage");
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["stage"]));
 
   const handleSelectTab = (nextTab: Tab) => {
     setTab(nextTab);
@@ -57,9 +57,9 @@ export default function AdminShell() {
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-3.5 sm:px-4 py-6 md:py-8 md:flex-row w-full overflow-x-hidden md:overflow-x-visible">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-3.5 sm:px-5 py-6 md:py-8 md:flex-row w-full overflow-x-hidden md:overflow-x-visible">
       {/* Sidebar / Mobile Tabs */}
-      <aside className="w-full md:w-64 md:shrink-0">
+      <aside className="w-full md:w-60 md:shrink-0">
         <div className="rounded-3xl border border-slate-200/80 bg-white p-3.5 sm:p-4 shadow-sm md:sticky md:top-24">
           <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-100">
             <div>

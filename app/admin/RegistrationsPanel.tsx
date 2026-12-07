@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Camera,
   CheckCircle2,
   Clock,
   Coffee,
   Copy,
+  Loader2,
   QrCode,
   Receipt,
   Search,
@@ -19,6 +21,7 @@ import {
 import { useToast } from "@/components/ToastProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
 import { authFetch, broadcastDataUpdate } from "@/lib/api";
+import { getAvatarInitials } from "@/lib/avatar";
 import { DEFAULT_BANK_INFO, fetchBankInfo, getBankInfo, type BankConfig } from "@/lib/bank";
 import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
 import type { ExpenseItem } from "@/lib/expenses";
@@ -55,7 +58,7 @@ function formatRegistrationDate(val?: string) {
 
 export default function RegistrationsPanel() {
   const toast = useToast();
-  const { registrations: list, lastUpdated, refresh } = useAlumniData();
+  const { registrations: list, profiles, lastUpdated, refresh } = useAlumniData();
   const [bankInfo, setBankInfo] = useState<BankConfig>(DEFAULT_BANK_INFO);
   const [subTab, setSubTab] = useState<"registrations" | "expenses">("registrations");
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
@@ -64,6 +67,49 @@ export default function RegistrationsPanel() {
   const [classFilter, setClassFilter] = useState("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [qrMember, setQrMember] = useState<QrTargetMember | null>(null);
+  const [uploadingAvatarId, setUploadingAvatarId] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarTargetProfileIdRef = useRef<string | null>(null);
+
+  const findProfileForReg = useCallback(
+    (item: { id: string; phone?: string }) => {
+      const rid = (item.id || "").toLowerCase();
+      const rPhone = (item.phone || "").replace(/\D/g, "");
+      return (
+        profiles.find((p) => {
+          if (rid && p.id && p.id.toLowerCase() === rid) return true;
+          const pPhone = (p.phone || "").replace(/\D/g, "");
+          if (rPhone.length >= 9 && pPhone === rPhone) return true;
+          return false;
+        }) || null
+      );
+    },
+    [profiles]
+  );
+
+  const handleUploadRegAvatar = async (profileId: string, file: File) => {
+    setUploadingAvatarId(profileId);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("userId", profileId);
+      const res = await authFetch("/api/admin/users/avatar", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không tải được ảnh đại diện");
+      }
+      await refresh();
+      broadcastDataUpdate("profile");
+      toast.success("Đã cập nhật ảnh đại diện thành viên!");
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi cập nhật ảnh đại diện");
+    } finally {
+      setUploadingAvatarId(null);
+    }
+  };
 
   const fetchExpenses = useCallback(async () => {
     try {
@@ -483,56 +529,124 @@ export default function RegistrationsPanel() {
         </div>
       </div>
 
-      {/* Registrations Table */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-xs">
-        <table className="w-full min-w-[780px] text-left text-xs">
-          <thead className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500 border-b border-slate-100">
+      {/* Hidden avatar input for 1-click attendee avatar update */}
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          const pid = avatarTargetProfileIdRef.current;
+          if (f && pid) {
+            void handleUploadRegAvatar(pid, f);
+          }
+          e.target.value = "";
+        }}
+      />
+
+      {/* Registrations Table (Balanced wide layout — full name never wraps awkwardly) */}
+      <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <table className="w-full min-w-[1080px] text-left text-xs">
+          <thead className="bg-slate-50 text-[11px] uppercase font-bold tracking-wide text-slate-500 border-b border-slate-200/70">
             <tr>
-              <th className="px-4 py-3">Họ và tên</th>
-              <th className="px-4 py-3">Lớp</th>
-              <th className="px-4 py-3">SĐT</th>
-              <th className="px-4 py-3">Size Áo</th>
-              <th className="px-4 py-3">Nước Cafe LIFE</th>
-              <th className="px-4 py-3">Địa chỉ nhận áo</th>
-              <th className="px-4 py-3">Ngày ĐK</th>
-              <th className="px-4 py-3 text-center">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <th className="px-4 py-3.5 whitespace-nowrap min-w-[235px]">Họ và tên</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">Lớp</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">SĐT</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">Size Áo</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">Nước Cafe LIFE</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">Địa chỉ nhận áo</th>
+              <th className="px-3 py-3.5 whitespace-nowrap">Ngày ĐK</th>
+              <th className="px-3 py-3.5 text-center whitespace-nowrap">Trạng thái</th>
+              <th className="px-4 py-3.5 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.map((item) => (
+            {filtered.map((item) => {
+              const matchedProfile = findProfileForReg(item);
+              const avatarProfileId = matchedProfile?.id || null;
+              const isUploading = Boolean(avatarProfileId && uploadingAvatarId === avatarProfileId);
+              return (
               <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                <td className="px-4 py-3 font-bold text-slate-900">
-                  {item.fullName}
-                  {item.registrationType === "attending_free" && (
-                    <span className="text-[10px] text-sky-600 block font-semibold">
-                      Miễn phí họp lớp (Tỉnh xa • 0đ)
-                    </span>
-                  )}
-                  {item.registrationType === "shirt_only" && (
-                    <span className="text-[10px] text-ueh-orange block font-semibold">
-                      Chỉ nhận áo kỷ niệm (250k)
-                    </span>
-                  )}
-                  {(item.guestsCount || 0) > 0 && item.registrationType !== "shirt_only" && (
-                    <span className="text-[10px] text-emerald-600 block font-semibold">
-                      +{item.guestsCount} người thân
-                    </span>
-                  )}
+                <td className="px-4 py-3 font-bold text-slate-900 whitespace-nowrap min-w-[235px]">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={!avatarProfileId || isUploading}
+                      onClick={() => {
+                        if (!avatarProfileId) {
+                          toast.info("Thành viên này chưa liên kết hồ sơ danh bạ để gắn avatar.");
+                          return;
+                        }
+                        avatarTargetProfileIdRef.current = avatarProfileId;
+                        avatarInputRef.current?.click();
+                      }}
+                      title={
+                        avatarProfileId
+                          ? "Bấm để cập nhật ảnh đại diện (Avatar)"
+                          : "Chưa liên kết hồ sơ danh bạ"
+                      }
+                      className={`group relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-ueh/10 text-[11px] font-bold text-ueh ring-1 ring-slate-200 ${
+                        avatarProfileId ? "cursor-pointer" : "opacity-70 cursor-default"
+                      }`}
+                    >
+                      {isUploading ? (
+                        <Loader2 size={14} className="animate-spin text-ueh" />
+                      ) : matchedProfile?.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={matchedProfile.avatar_url}
+                          alt={item.fullName}
+                          className="h-full w-full object-cover object-top"
+                        />
+                      ) : (
+                        getAvatarInitials(item.fullName)
+                      )}
+                      {avatarProfileId && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-slate-950/55 text-white opacity-0 transition group-hover:opacity-100">
+                          <Camera size={13} />
+                        </span>
+                      )}
+                    </button>
+                    <div className="min-w-0">
+                      <div className="whitespace-nowrap font-bold text-slate-900">
+                        {item.fullName}
+                      </div>
+                      {item.registrationType === "attending_free" && (
+                        <span className="text-[10px] text-sky-600 block font-semibold whitespace-nowrap">
+                          Miễn phí họp lớp (Tỉnh xa • 0đ)
+                        </span>
+                      )}
+                      {item.registrationType === "shirt_only" && (
+                        <span className="text-[10px] text-ueh-orange block font-semibold whitespace-nowrap">
+                          Chỉ nhận áo kỷ niệm (250k)
+                        </span>
+                      )}
+                      {(item.guestsCount || 0) > 0 && item.registrationType !== "shirt_only" && (
+                        <span className="text-[10px] text-emerald-600 block font-semibold whitespace-nowrap">
+                          +{item.guestsCount} người thân
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3 whitespace-nowrap">
                   <span className="rounded bg-blue-50 px-2 py-0.5 font-bold text-ueh border border-blue-100">
                     {item.className}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-slate-600">{item.phone}</td>
-                <td className="px-4 py-3 font-semibold text-slate-800">{item.shirtSize}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3 text-slate-600 font-mono text-[11px] whitespace-nowrap">
+                  {item.phone}
+                </td>
+                <td className="px-3 py-3 font-semibold text-slate-800 whitespace-nowrap">
+                  {item.shirtSize}
+                </td>
+                <td className="px-3 py-3 whitespace-nowrap">
                   {item.registrationType === "shirt_only" ? (
                     <span className="text-[11px] text-slate-300">—</span>
                   ) : item.drinkOrder ? (
-                    <div className="max-w-[180px]">
-                      <div className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                    <div className="max-w-[175px]">
+                      <div className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-bold text-amber-900 max-w-full">
                         <Coffee size={11} className="text-amber-600 shrink-0" />
                         <span className="truncate">{item.drinkOrder}</span>
                       </div>
@@ -546,15 +660,17 @@ export default function RegistrationsPanel() {
                     <span className="text-[11px] text-slate-400 italic">Chưa chọn</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-500 max-w-[180px] truncate">{item.address}</td>
-                <td className="px-4 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
+                <td className="px-3 py-3 text-slate-500 max-w-[180px] truncate" title={item.address}>
+                  {item.address}
+                </td>
+                <td className="px-3 py-3 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                   {formatRegistrationDate(item.createdAt)}
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="px-3 py-3 text-center whitespace-nowrap">
                   <button
                     onClick={() => void toggleStatus(item.id)}
                     disabled={busyId === item.id}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
                       item.registrationType === "attending_free"
                         ? "bg-sky-50 text-sky-700 border border-sky-200"
                         : item.status === "confirmed"
@@ -615,7 +731,8 @@ export default function RegistrationsPanel() {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

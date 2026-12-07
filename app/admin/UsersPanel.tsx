@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Loader2,
   Users,
@@ -16,6 +16,8 @@ import {
   Clock,
   Shirt,
   Cake,
+  Camera,
+  Upload,
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
@@ -117,6 +119,40 @@ export default function UsersPanel() {
   const [creatingMember, setCreatingMember] = useState(false);
 
   const [qrMember, setQrMember] = useState<QrTargetMember | null>(null);
+  const [uploadingAvatarId, setUploadingAvatarId] = useState<string | null>(null);
+  const quickAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const quickAvatarTargetIdRef = useRef<string | null>(null);
+  const modalAvatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleUploadAvatar = async (userId: string, file: File) => {
+    setUploadingAvatarId(userId);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("userId", userId);
+      const res = await authFetch("/api/admin/users/avatar", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.url) {
+        throw new Error(data?.error || "Không tải được ảnh đại diện");
+      }
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, avatar_url: data.url } : u))
+      );
+      setEditingUser((prev) =>
+        prev && prev.id === userId ? { ...prev, avatar_url: data.url } : prev
+      );
+      await refreshAlumniData();
+      broadcastDataUpdate("profile");
+      toast.success("Đã cập nhật ảnh đại diện thành công!");
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi tải ảnh đại diện");
+    } finally {
+      setUploadingAvatarId(null);
+    }
+  };
 
   const findRegistrationForUser = useCallback(
     (u: Profile) => {
@@ -287,6 +323,7 @@ export default function UsersPanel() {
           id: editingUser.id,
           full_name: editingUser.full_name?.trim() || "",
           class_name: editingUser.class_name,
+          avatar_url: editingUser.avatar_url ?? null,
           job_title: editingUser.job_title,
           company: editingUser.company,
           location_region: editingUser.location_region,
@@ -440,19 +477,35 @@ export default function UsersPanel() {
         </div>
       </div>
 
+      {/* Hidden quick avatar file input for 1-click table avatar updates */}
+      <input
+        ref={quickAvatarInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          const targetId = quickAvatarTargetIdRef.current;
+          if (f && targetId) {
+            void handleUploadAvatar(targetId, f);
+          }
+          e.target.value = "";
+        }}
+      />
+
       {/* Users Table */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500 border-b border-slate-100">
+          <table className="w-full min-w-[1000px] text-left text-xs text-slate-600">
+            <thead className="bg-slate-50 text-[11px] uppercase font-bold tracking-wide text-slate-500 border-b border-slate-200/70">
               <tr>
-                <th className="py-3 px-4">Họ và Tên</th>
-                <th className="py-3 px-3">Lớp</th>
-                <th className="py-3 px-3">Nghề nghiệp & Công ty</th>
-                <th className="py-3 px-3">Khu vực / SĐT</th>
-                <th className="py-3 px-3 whitespace-nowrap">Sinh nhật</th>
-                <th className="py-3 px-3">Vai trò</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
+                <th className="py-3.5 px-4 whitespace-nowrap min-w-[240px]">Họ và Tên</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Lớp</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Nghề nghiệp &amp; Công ty</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Khu vực / SĐT</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Sinh nhật</th>
+                <th className="py-3.5 px-3 whitespace-nowrap">Vai trò</th>
+                <th className="py-3.5 px-4 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -474,21 +527,36 @@ export default function UsersPanel() {
                   const reg = findRegistrationForUser(u);
                   const bdayDisplay = formatBirthdayDisplay(u.birthday);
                   const bdayMeta = getBirthdayBadgeMeta(u.birthday);
+                  const isUploadingThis = uploadingAvatarId === u.id;
                   return (
                   <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-ueh/10 font-bold text-ueh text-xs overflow-hidden shrink-0">
-                          {u.avatar_url ? (
+                    <td className="py-3 px-4 font-bold text-slate-900 whitespace-nowrap min-w-[240px]">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={isUploadingThis}
+                          onClick={() => {
+                            quickAvatarTargetIdRef.current = u.id;
+                            quickAvatarInputRef.current?.click();
+                          }}
+                          title="Bấm để cập nhật ảnh đại diện"
+                          className="group relative flex h-9 w-9 items-center justify-center rounded-xl bg-ueh/10 font-bold text-ueh text-xs overflow-hidden shrink-0 ring-1 ring-slate-200 cursor-pointer"
+                        >
+                          {isUploadingThis ? (
+                            <Loader2 size={14} className="animate-spin text-ueh" />
+                          ) : u.avatar_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={u.avatar_url} alt={u.full_name || ""} className="h-full w-full object-cover" />
+                            <img src={u.avatar_url} alt={u.full_name || ""} className="h-full w-full object-cover object-top" />
                           ) : (
                             getAvatarInitials(u.full_name)
                           )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span>{u.full_name || "Chưa đặt tên"}</span>
+                          <span className="absolute inset-0 flex items-center justify-center bg-slate-950/55 text-white opacity-0 transition group-hover:opacity-100">
+                            <Camera size={13} />
+                          </span>
+                        </button>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <span className="font-bold text-slate-900">{u.full_name || "Chưa đặt tên"}</span>
                             {reg?.registrationType === "attending_free" ||
                             u.attendance_status === "attending_free" ? (
                               <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-50 border border-sky-200 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">
@@ -682,6 +750,59 @@ export default function UsersPanel() {
             </p>
 
             <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              {/* Admin Avatar Upload Block */}
+              <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
+                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-ueh/10 text-base font-black text-ueh ring-1 ring-slate-200">
+                  {uploadingAvatarId === editingUser.id ? (
+                    <Loader2 size={20} className="animate-spin text-ueh" />
+                  ) : editingUser.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={editingUser.avatar_url}
+                      alt={editingUser.full_name || ""}
+                      className="h-full w-full object-cover object-top"
+                    />
+                  ) : (
+                    getAvatarInitials(editingUser.full_name)
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-800">Ảnh đại diện (Avatar)</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={modalAvatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f && editingUser) {
+                          void handleUploadAvatar(editingUser.id, f);
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingAvatarId === editingUser.id}
+                      onClick={() => modalAvatarInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3 py-1.5 text-[11px] font-bold text-white hover:bg-ueh-light disabled:opacity-50"
+                    >
+                      <Upload size={12} /> Tải ảnh mới
+                    </button>
+                    {editingUser.avatar_url && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingUser({ ...editingUser, avatar_url: null })}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+                      >
+                        Xóa ảnh
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-700 mb-1">

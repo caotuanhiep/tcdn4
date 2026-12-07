@@ -13,7 +13,12 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { extractYouTubeId, type PolaroidFrame, type StageConfig } from "@/lib/stage";
+import {
+  extractYouTubeId,
+  formatSecToTime,
+  type PolaroidFrame,
+  type StageConfig,
+} from "@/lib/stage";
 
 interface PolaroidStageSlideProps {
   lecture: StageConfig["lecture"];
@@ -52,6 +57,7 @@ export default function PolaroidStageSlide({
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const videoTrimAdvancedRef = useRef<string>("");
 
   const totalSlides = slides.length;
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, totalSlides - 1));
@@ -72,31 +78,50 @@ export default function PolaroidStageSlide({
     [totalSlides]
   );
 
-  // Sync video playback when switching active slide (auto-play video -> auto-duck music -> auto-advance on end)
+  // Sync video playback when switching active slide (supports videoStartSec -> videoEndSec trim!)
   useEffect(() => {
     let isCurrentVideo = false;
+    let ytAutoAdvanceTimer: ReturnType<typeof setTimeout> | null = null;
     setVideoMutedNotice(false);
+    videoTrimAdvancedRef.current = "";
 
     slides.forEach((s, idx) => {
       if (s.kind !== "polaroid" || s.frame.mediaType !== "video") return;
       const vid = videoRefs.current[s.frame.id];
       const mediaUrl = resolveMediaUrl(`lecture:frame:${s.frame.id}`, s.frame.mediaUrl);
       const isYt = Boolean(extractYouTubeId(mediaUrl));
+      const vStart = Math.max(0, s.frame.videoStartSec ?? 0);
+      const vEnd =
+        s.frame.videoEndSec && s.frame.videoEndSec > vStart ? s.frame.videoEndSec : null;
 
       if (idx === safeActiveIndex && (vid || isYt)) {
         isCurrentVideo = true;
         if (vid) {
-          vid.currentTime = 0;
-          vid.muted = false;
-          const playPromise = vid.play();
-          if (playPromise) {
-            playPromise.catch(() => {
-              // If browser blocks unmuted autoplay, start muted and offer 1-click unmute button
-              vid.muted = true;
-              setVideoMutedNotice(true);
-              void vid.play().catch(() => {});
-            });
+          const begin = () => {
+            try {
+              vid.currentTime = vStart;
+            } catch {}
+            vid.muted = false;
+            const playPromise = vid.play();
+            if (playPromise) {
+              playPromise.catch(() => {
+                vid.muted = true;
+                setVideoMutedNotice(true);
+                void vid.play().catch(() => {});
+              });
+            }
+          };
+          if (vid.readyState >= 1) {
+            begin();
+          } else {
+            vid.addEventListener("loadedmetadata", begin, { once: true });
+            vid.load();
           }
+        } else if (isYt && autoPlay && vEnd && vEnd > vStart) {
+          // Auto-advance YouTube trimmed clip after (end - start) seconds
+          ytAutoAdvanceTimer = setTimeout(() => {
+            scrollToSlide(idx + 1);
+          }, (vEnd - vStart + 1.5) * 1000);
         }
       } else if (vid) {
         vid.pause();
@@ -105,7 +130,11 @@ export default function PolaroidStageSlide({
 
     setActiveVideoPlaying(isCurrentVideo);
     onVideoPlayStateChange(isCurrentVideo);
-  }, [safeActiveIndex, slides, resolveMediaUrl, onVideoPlayStateChange]);
+
+    return () => {
+      if (ytAutoAdvanceTimer) clearTimeout(ytAutoAdvanceTimer);
+    };
+  }, [safeActiveIndex, slides, resolveMediaUrl, onVideoPlayStateChange, autoPlay, scrollToSlide]);
 
   useEffect(() => {
     return () => {
@@ -404,11 +433,23 @@ export default function PolaroidStageSlide({
                     {isVideo ? (
                       ytId ? (
                         <iframe
-                          src={
-                            isActive
-                              ? `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`
-                              : `https://www.youtube.com/embed/${ytId}?rel=0&modestbranding=1`
-                          }
+                          src={(() => {
+                            const qs = new URLSearchParams({
+                              rel: "0",
+                              modestbranding: "1",
+                            });
+                            if (isActive) qs.set("autoplay", "1");
+                            if (frame.videoStartSec && frame.videoStartSec > 0) {
+                              qs.set("start", String(Math.floor(frame.videoStartSec)));
+                            }
+                            if (
+                              frame.videoEndSec &&
+                              frame.videoEndSec > (frame.videoStartSec || 0)
+                            ) {
+                              qs.set("end", String(Math.ceil(frame.videoEndSec)));
+                            }
+                            return `https://www.youtube.com/embed/${ytId}?${qs.toString()}`;
+                          })()}
                           title={frame.milestone || "Video kỷ niệm"}
                           allow="autoplay; fullscreen; encrypted-media"
                           allowFullScreen
@@ -431,10 +472,32 @@ export default function PolaroidStageSlide({
                               setActiveVideoPlaying(false);
                               onVideoPlayStateChange(false);
                             }}
+                            onTimeUpdate={(e) => {
+                              const vEnd =
+                                frame.videoEndSec &&
+                                frame.videoEndSec > (frame.videoStartSec || 0)
+                                  ? frame.videoEndSec
+                                  : null;
+                              if (
+                                isActive &&
+                                vEnd &&
+                                e.currentTarget.currentTime >= vEnd - 0.12 &&
+                                videoTrimAdvancedRef.current !== frame.id
+                              ) {
+                                videoTrimAdvancedRef.current = frame.id;
+                                e.currentTarget.pause();
+                                setActiveVideoPlaying(false);
+                                onVideoPlayStateChange(false);
+                                if (autoPlay) {
+                                  scrollToSlide(idx + 1);
+                                }
+                              }
+                            }}
                             onEnded={() => {
                               setActiveVideoPlaying(false);
                               onVideoPlayStateChange(false);
-                              if (autoPlay) {
+                              if (autoPlay && videoTrimAdvancedRef.current !== frame.id) {
+                                videoTrimAdvancedRef.current = frame.id;
                                 scrollToSlide(idx + 1);
                               }
                             }}
@@ -493,18 +556,20 @@ export default function PolaroidStageSlide({
                     </div>
                   </div>
 
-                  {/* Clean Polaroid Bottom Strip (Caption + Video Status) */}
+                  {/* Clean Polaroid Bottom Strip (Vietnamese-friendly Inter font, zero diacritic issues) */}
                   <div className="mt-3.5 flex items-center justify-between gap-3 px-1">
-                    <p
-                      className="flex-1 text-base font-bold leading-snug text-slate-800 md:text-xl"
-                      style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
-                    >
+                    <p className="flex-1 font-sans text-base font-bold leading-snug tracking-tight text-slate-800 md:text-lg">
                       {frame.caption || "Ký ức 15 năm TCDN4 K33 UEH"}
                     </p>
                     {isVideo && isActive && (
                       <div className="flex shrink-0 items-center gap-1.5">
                         <span className="hidden items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 sm:inline-flex">
-                          <Volume2 size={12} className="text-ueh" /> Tự chuyển sau video
+                          <Volume2 size={12} className="text-ueh" />
+                          {frame.videoStartSec || frame.videoEndSec
+                            ? `${formatSecToTime(frame.videoStartSec || 0) || "0:00"} → ${
+                                frame.videoEndSec ? formatSecToTime(frame.videoEndSec) : "Hết"
+                              }`
+                            : "Tự chuyển sau video"}
                         </span>
                         <button
                           type="button"

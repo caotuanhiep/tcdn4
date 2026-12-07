@@ -25,9 +25,11 @@ export interface PolaroidFrame {
   mediaType: "image" | "video";
   mediaUrl: string;
   milestone: string; // e.g., "2007 • Nhập học K33"
-  caption: string; // handwritten note
+  caption: string; // note below frame
   tiltDeg?: number; // subtle polaroid tilt
   durationSec?: number; // how long to stay on this frame (for images)
+  videoStartSec?: number | null; // optional start timestamp (seconds) for embedded video
+  videoEndSec?: number | null; // optional end timestamp (seconds) for embedded video
 }
 
 export interface AwardNominee {
