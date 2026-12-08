@@ -103,14 +103,23 @@ export default function LiveQaAdminPanel({
   };
 
   const deleteOne = async (id: string) => {
-    setItems((prev) => {
-      const next = prev.filter((x) => x.id !== id);
-      onItemsCountChange?.(next.length);
-      return next;
-    });
+    const prevSnapshot = items;
+    const nextList = items.filter((x) => x.id !== id);
+    setItems(nextList);
+    onItemsCountChange?.(nextList.length);
     try {
-      await authFetch(`/api/stage-qa?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const res = await authFetch(`/api/stage-qa?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setItems(prevSnapshot);
+        onItemsCountChange?.(prevSnapshot.length);
+        toast.error(data?.error || "Không xóa được câu hỏi");
+        return;
+      }
+      toast.success("Đã xóa câu hỏi!");
     } catch {
+      setItems(prevSnapshot);
+      onItemsCountChange?.(prevSnapshot.length);
       toast.error("Không xóa được câu hỏi");
     }
   };
@@ -271,9 +280,10 @@ export default function LiveQaAdminPanel({
                       <button
                         type="button"
                         onClick={() => void deleteOne(item.id)}
-                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        title="Xóa câu hỏi không phù hợp"
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 cursor-pointer"
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={10} /> Xóa
                       </button>
                     </div>
                   </div>

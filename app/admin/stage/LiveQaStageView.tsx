@@ -13,6 +13,7 @@ import {
   QrCode,
   RefreshCw,
   Sparkles,
+  Trash2,
   User,
 } from "lucide-react";
 import { authFetch } from "@/lib/api";
@@ -39,6 +40,7 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "question" | "wish" | "unanswered">("all");
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [lastCount, setLastCount] = useState<number>(0);
 
   // Build crisp local QR code (works 100% offline/instant without external QR APIs)
@@ -131,6 +133,28 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
       });
     } catch {
       // ignore
+    }
+  };
+
+  const deleteItem = async (item: StageQaItem) => {
+    if (deletingId) return;
+    const prevSnapshot = items;
+    setDeletingId(item.id);
+    setItems((prev) => prev.filter((x) => x.id !== item.id));
+    if (spotlightId === item.id) {
+      setSpotlightId(null);
+    }
+    try {
+      const res = await authFetch(`/api/stage-qa?id=${encodeURIComponent(item.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setItems(prevSnapshot);
+      }
+    } catch {
+      setItems(prevSnapshot);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -325,6 +349,15 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
                 </button>
                 <button
                   type="button"
+                  disabled={deletingId === spotlightItem.id}
+                  onClick={() => void deleteItem(spotlightItem)}
+                  title="Xóa câu hỏi không phù hợp"
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-3 py-1.5 text-xs font-bold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-500 hover:text-white disabled:opacity-40 cursor-pointer"
+                >
+                  <Trash2 size={13} /> Xóa
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSpotlightId(null)}
                   className="rounded-full bg-white px-4 py-1.5 text-xs font-black text-slate-950 hover:bg-slate-100 cursor-pointer"
                 >
@@ -348,10 +381,17 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
         ) : (
           <div className="grid max-h-[50dvh] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
             {filteredItems.map((item) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => setSpotlightId(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSpotlightId(item.id);
+                  }
+                }}
                 className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${
                   item.answered
                     ? "border-white/10 bg-white/4 opacity-65 hover:opacity-100"
@@ -369,9 +409,24 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
                     >
                       {item.category === "question" ? "❓ Câu hỏi" : "💌 Lời chúc"}
                     </span>
-                    <span className="text-[10px] font-semibold text-slate-400">
-                      {item.answered ? "✓ Đã đọc" : formatShortTime(item.createdAt)}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {item.answered ? "✓ Đã đọc" : formatShortTime(item.createdAt)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deletingId === item.id}
+                        title="Xóa câu hỏi không phù hợp"
+                        aria-label="Xóa câu hỏi không phù hợp"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void deleteItem(item);
+                        }}
+                        className="rounded-lg p-1 text-slate-400 opacity-75 transition hover:bg-rose-500 hover:text-white group-hover:opacity-100 disabled:opacity-35 cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   </div>
 
                   <p className="mt-2 line-clamp-3 text-sm font-bold leading-snug text-white">
@@ -391,7 +446,7 @@ export default function LiveQaStageView({ liveQa, onCelebrate }: LiveQaStageView
                     </span>
                   )}
                 </div>
-              </button>
+              </div>
             ))}
           </div>
         )}
