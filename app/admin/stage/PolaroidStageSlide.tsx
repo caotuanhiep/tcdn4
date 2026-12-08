@@ -24,6 +24,8 @@ import {
 interface PolaroidStageSlideProps {
   lecture: StageConfig["lecture"];
   eventTitle: string;
+  initialSlideIndex?: number;
+  onSlideIndexChange?: (idx: number) => void;
   resolveMediaUrl: (key: string, fallbackUrl: string) => string;
   onVideoPlayStateChange: (playing: boolean) => void;
 }
@@ -57,6 +59,8 @@ interface ChapterNavEntry {
 export default function PolaroidStageSlide({
   lecture,
   eventTitle,
+  initialSlideIndex = 0,
+  onSlideIndexChange,
   resolveMediaUrl,
   onVideoPlayStateChange,
 }: PolaroidStageSlideProps) {
@@ -121,7 +125,7 @@ export default function PolaroidStageSlide({
     return { slides: builtSlides, chapterNav: nav };
   }, [lecture.chapters, lecture.frames]);
 
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(initialSlideIndex);
   const [autoPlay, setAutoPlay] = useState(lecture.autoSlideEnabled ?? true);
   const [intervalSec, setIntervalSec] = useState(Math.max(3, lecture.slideIntervalSec || 5));
   const [activeVideoPlaying, setActiveVideoPlaying] = useState(false);
@@ -139,6 +143,7 @@ export default function PolaroidStageSlide({
     (nextIndex: number) => {
       const wrapped = ((nextIndex % totalSlides) + totalSlides) % totalSlides;
       setActiveIndex(wrapped);
+      onSlideIndexChange?.(wrapped);
       const track = trackRef.current;
       if (!track) return;
       const targetEl = track.children[wrapped] as HTMLElement | undefined;
@@ -147,8 +152,25 @@ export default function PolaroidStageSlide({
         track.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
       }
     },
-    [totalSlides]
+    [totalSlides, onSlideIndexChange]
   );
+
+  // Khi quay lại Mục 2 sau khi xen kẽ mục giao lưu (3-8), cuộn ngay tới đúng ảnh đang chạy dở
+  useEffect(() => {
+    if (initialSlideIndex <= 0) return;
+    const clamped = Math.min(initialSlideIndex, Math.max(0, totalSlides - 1));
+    const timer = setTimeout(() => {
+      const track = trackRef.current;
+      if (!track) return;
+      const targetEl = track.children[clamped] as HTMLElement | undefined;
+      if (targetEl) {
+        const left = targetEl.offsetLeft - (track.clientWidth - targetEl.clientWidth) / 2;
+        track.scrollTo({ left: Math.max(0, left), behavior: "auto" });
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sync video playback when switching active slide (tự tắt hoàn toàn nhạc nền khi chiếu video!)
   useEffect(() => {
@@ -308,7 +330,7 @@ export default function PolaroidStageSlide({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-black uppercase tracking-[0.2em] text-ueh">
-                Mục 1 • Dòng Ký Ức 15 Năm
+                Mục 2 • Dòng Ký Ức 15 Năm (TV Nhà hàng)
               </span>
               {currentSlide?.kind === "polaroid" && (
                 <>
@@ -726,7 +748,7 @@ export default function PolaroidStageSlide({
           })
         ) : (
           <span className="rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-            Vào Quản trị Mục 1 để nạp ảnh vào 6 bộ Dòng Ký Ức 15 Năm
+            Vào Quản trị Mục 2 để nạp ảnh vào 6 bộ Dòng Ký Ức 15 Năm
           </span>
         )}
       </nav>

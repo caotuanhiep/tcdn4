@@ -7,6 +7,7 @@ import {
   Cake,
   ChevronDown,
   ChevronUp,
+  Dices,
   Film,
   Flame,
   Heart,
@@ -18,6 +19,7 @@ import {
   Pause,
   Plane,
   Play,
+  QrCode,
   Sparkles,
   Trophy,
   Video,
@@ -27,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import type { Profile } from "@/types/database";
+import type { RegistrationItem } from "@/lib/alumni-server";
 import {
   extractYouTubeId,
   formatSecToTime,
@@ -37,6 +40,8 @@ import {
 } from "@/lib/stage";
 import { stageSfx } from "@/lib/stage-audio";
 import PolaroidStageSlide from "./PolaroidStageSlide";
+import LiveQaStageView from "./LiveQaStageView";
+import RandomSpotlightStageView from "./RandomSpotlightStageView";
 import StageConfetti from "./StageConfetti";
 
 interface StagePresenterProps {
@@ -44,6 +49,7 @@ interface StagePresenterProps {
   initialSection: StageSectionId;
   config: StageConfig;
   profiles?: Profile[];
+  registrations?: RegistrationItem[];
   localOverrides: Record<string, string>;
   onClose: () => void;
 }
@@ -123,6 +129,7 @@ export default function StagePresenter({
   initialSection,
   config,
   profiles = [],
+  registrations = [],
   localOverrides,
   onClose,
 }: StagePresenterProps) {
@@ -145,6 +152,7 @@ export default function StagePresenter({
   const pausedForVideoRef = useRef(false);
 
   // Interactive states per section
+  const [polaroidSlideIdx, setPolaroidSlideIdx] = useState(0);
   const [farAwayFocusIdx, setFarAwayFocusIdx] = useState<number | null>(null);
   const [revealedF1Ids, setRevealedF1Ids] = useState<Record<string, boolean>>({});
   const [transformFilter, setTransformFilter] = useState<"all" | "most_changed" | "unchanged">("all");
@@ -200,6 +208,7 @@ export default function StagePresenter({
   useEffect(() => {
     if (open) {
       setSection(initialSection);
+      setPolaroidSlideIdx(0);
       setFarAwayFocusIdx(null);
       setTransformIdx(0);
       setRemoteVideoIdx(0);
@@ -458,10 +467,15 @@ export default function StagePresenter({
     }
   }, [currentMusicUrl, audioStartSec, audioEndSec]);
 
-  // Reset video ducking on section change
+  // Reset video ducking on section change (tự tắt nhạc nền nếu Mục 1 đang mở video YouTube)
   useEffect(() => {
-    setVideoPlayingDuck(false);
-  }, [section]);
+    if (section === "gala_journey_video") {
+      const vidUrl = resolveMediaUrl("gala:journey_video", config.galaJourney.videoUrl);
+      setVideoPlayingDuck(Boolean(extractYouTubeId(vidUrl)));
+    } else {
+      setVideoPlayingDuck(false);
+    }
+  }, [section, resolveMediaUrl, config.galaJourney.videoUrl]);
 
   // Global keyboard shortcuts inside stage
   useEffect(() => {
@@ -567,23 +581,13 @@ export default function StagePresenter({
 
         {/* MAIN STAGE CONTENT */}
         <main className="relative min-h-0 flex-1 overflow-hidden">
-          {/* 1. GIẢNG ĐƯỜNG: BANNER + POLAROID AUTO-SLIDE */}
-          {section === "lecture_polaroid" && (
-            <PolaroidStageSlide
-              lecture={config.lecture}
-              eventTitle={config.eventTitle}
-              resolveMediaUrl={resolveMediaUrl}
-              onVideoPlayStateChange={setVideoPlayingDuck}
-            />
-          )}
-
-          {/* 2. NHÀ HÀNG: VIDEO HÀNH TRÌNH 15 NĂM */}
+          {/* 1. GIẢNG ĐƯỜNG UEH: NGƯỢC VỀ THANH XUÂN TC4 (VIDEO YOUTUBE / MP4) */}
           {section === "gala_journey_video" && (
             <section className="flex h-full w-full flex-col items-center justify-center gap-4 bg-[radial-gradient(ellipse_at_top,_rgba(14,74,118,0.45),_transparent_62%)] bg-[#061322] px-5 py-5 md:px-10">
               <StageHeader
                 compact
                 icon={<Film size={13} />}
-                eyebrow="Mục 2 • Đêm Gala 15 Năm TCDN4"
+                eyebrow="Mục 1 • Giảng Đường UEH"
                 title={config.galaJourney.title}
                 subtitle={config.galaJourney.subtitle}
               />
@@ -626,15 +630,27 @@ export default function StagePresenter({
                   return (
                     <div className="flex flex-col items-center justify-center gap-3 px-6 text-center text-slate-400">
                       <Film size={52} className="text-sky-400/70" />
-                      <p className="text-lg font-bold text-white">Chưa gắn Video Hành Trình 15 Năm</p>
+                      <p className="text-lg font-bold text-white">Chưa gắn link YouTube — Ngược Về Thanh Xuân TC4</p>
                       <p className="max-w-md text-sm text-slate-400">
-                        Đóng trình chiếu và vào mục <strong>2. Video Hành Trình 15 Năm</strong> để upload video, dán link YouTube/MP4 hoặc nạp file trực tiếp từ ổ cứng máy tính.
+                        Đóng trình chiếu và vào mục <strong>1. Ngược Về Thanh Xuân TC4</strong> để dán link YouTube, upload MP4 hoặc nạp file từ ổ cứng máy tính.
                       </p>
                     </div>
                   );
                 })()}
               </div>
             </section>
+          )}
+
+          {/* 2. NHÀ HÀNG TV MẶC ĐỊNH: DÒNG KÝ ỨC 15 NĂM (THẺ ẢNH NỐI DÂY) */}
+          {section === "lecture_polaroid" && (
+            <PolaroidStageSlide
+              lecture={config.lecture}
+              eventTitle={config.eventTitle}
+              initialSlideIndex={polaroidSlideIdx}
+              onSlideIndexChange={setPolaroidSlideIdx}
+              resolveMediaUrl={resolveMediaUrl}
+              onVideoPlayStateChange={setVideoPlayingDuck}
+            />
           )}
 
           {/* 3. TRAO GIẢI CẢM ƠN TEAM TỪ XA TRỞ VỀ */}
@@ -1449,6 +1465,45 @@ export default function StagePresenter({
               )}
             </section>
           )}
+
+          {/* 9. HỎI ĐÁP & LỜI CHÚC TRỰC TIẾP (QUÉT MÃ QR) */}
+          {section === "live_qa" && (
+            <section className="flex h-full w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(16,185,129,0.22),_transparent_60%)] bg-[#061524] px-5 py-4 md:px-10 md:py-5">
+              <div className="my-auto flex min-h-0 w-full flex-col items-center gap-4">
+                <StageHeader
+                  compact
+                  icon={<QrCode size={13} />}
+                  eyebrow="Mục 9 • Giao Lưu Hỏi Đáp Trực Tiếp (QR)"
+                  title={config.liveQa.title}
+                  subtitle={config.liveQa.subtitle}
+                  mcPrompt={config.liveQa.mcPrompt}
+                />
+                <LiveQaStageView liveQa={config.liveQa} onCelebrate={triggerFireworks} />
+              </div>
+            </section>
+          )}
+
+          {/* 10. VÒNG QUAY GƯƠNG MẶT BẤT NGỜ (RANDOM CHỌN NGƯỜI TỰ GIỚI THIỆU) */}
+          {section === "random_spotlight" && (
+            <section className="flex h-full w-full flex-col overflow-y-auto bg-[radial-gradient(ellipse_at_top,_rgba(192,38,211,0.24),_transparent_60%)] bg-[#071524] px-5 py-4 md:px-10 md:py-5">
+              <div className="my-auto flex w-full flex-col items-center gap-4">
+                <StageHeader
+                  compact
+                  icon={<Dices size={13} />}
+                  eyebrow="Mục 10 • Vòng Quay Gương Mặt Bất Ngờ"
+                  title={config.randomSpotlight.title}
+                  subtitle={config.randomSpotlight.subtitle}
+                  mcPrompt={config.randomSpotlight.mcPrompt}
+                />
+                <RandomSpotlightStageView
+                  spotlightConfig={config.randomSpotlight}
+                  registrations={registrations}
+                  profiles={profiles}
+                  onCelebrate={triggerFireworks}
+                />
+              </div>
+            </section>
+          )}
         </main>
 
         {/* BOTTOM DIRECTOR'S DOCK (Quick Switch Sections 1–8 + Music + SFX) */}
@@ -1519,8 +1574,18 @@ export default function StagePresenter({
                   />
                 </div>
 
-                {/* Quick SFX Buttons */}
+                {/* Quick SFX Buttons + Quick Return to Dòng Ký Ức (Mục 2) */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {section !== "lecture_polaroid" && section !== "gala_journey_video" && (
+                    <button
+                      type="button"
+                      onClick={() => setSection("lecture_polaroid")}
+                      title="Quay lại chạy nền Dòng Ký Ức 15 Năm trên TV nhà hàng"
+                      className="rounded-full bg-ueh-orange px-3 py-1 text-[11px] font-black text-white shadow hover:brightness-110"
+                    >
+                      ↩ Về Dòng Ký Ức
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => stageSfx.play("drumroll")}

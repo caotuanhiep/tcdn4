@@ -6,7 +6,9 @@ export type StageSectionId =
   | "award_transformation"
   | "team_singles"
   | "birthday_dec"
-  | "remote_wishes_video";
+  | "remote_wishes_video"
+  | "live_qa"
+  | "random_spotlight";
 
 export interface SectionAudioConfig {
   musicUrl: string;
@@ -169,6 +171,22 @@ export interface StageConfig {
     mcPrompt: string;
     videos: RemoteWishVideo[];
   };
+
+  // 9. Quét QR Đặt Câu Hỏi & Gửi Lời Chúc Trực Tiếp
+  liveQa: {
+    title: string;
+    subtitle: string;
+    mcPrompt: string;
+    customBaseUrl?: string;
+  };
+
+  // 10. Vòng Quay Gương Mặt Bất Ngờ (Random chọn 1 bạn tham dự tự giới thiệu)
+  randomSpotlight: {
+    title: string;
+    subtitle: string;
+    mcPrompt: string;
+    introPrompts: string[];
+  };
 }
 
 export interface StageSectionMeta {
@@ -179,26 +197,27 @@ export interface StageSectionMeta {
   shortLabel: string;
   description: string;
   accent: string;
+  optional?: boolean;
 }
 
 export const STAGE_SECTIONS: StageSectionMeta[] = [
   {
-    id: "lecture_polaroid",
+    id: "gala_journey_video",
     code: "1",
     venue: "lecture",
-    label: "Dòng Ký Ức 15 Năm",
-    shortLabel: "Dòng Ký Ức 15 Năm",
-    description: "6 bộ ảnh/video ký ức theo từng mốc thời gian kèm ghi chú & nhạc nền (tự tắt nhạc khi chiếu video).",
-    accent: "from-amber-500 to-orange-500",
+    label: "Ngược Về Thanh Xuân TC4",
+    shortLabel: "Ngược Về Thanh Xuân",
+    description: "Video YouTube / MP4 chiếu mở màn tại Giảng đường UEH đưa cả lớp trở về ký ức thanh xuân.",
+    accent: "from-sky-500 to-blue-700",
   },
   {
-    id: "gala_journey_video",
+    id: "lecture_polaroid",
     code: "2",
     venue: "restaurant",
-    label: "Video Hành Trình 15 Năm",
-    shortLabel: "Video 15 Năm",
-    description: "Video tổng kết hành trình 15 năm TCDN4 K33 UEH chiếu khai tiệc tại nhà hàng.",
-    accent: "from-sky-500 to-blue-700",
+    label: "Dòng Ký Ức 15 Năm",
+    shortLabel: "Dòng Ký Ức 15 Năm",
+    description: "Chạy nền mặc định trên TV nhà hàng: 6 bộ thẻ ảnh nối dây tự động trượt qua các mốc thời gian (tự tắt nhạc khi chiếu video).",
+    accent: "from-amber-500 to-orange-500",
   },
   {
     id: "award_far_away",
@@ -253,6 +272,25 @@ export const STAGE_SECTIONS: StageSectionMeta[] = [
     shortLabel: "Video Bạn Ở Xa",
     description: "Danh sách video lời chúc gửi từ các thành viên đang ở xa không kịp về dự.",
     accent: "from-cyan-500 to-blue-600",
+  },
+  {
+    id: "live_qa",
+    code: "9",
+    venue: "restaurant",
+    label: "Hỏi Đáp & Lời Chúc Trực Tiếp (QR)",
+    shortLabel: "QR Hỏi Đáp",
+    description: "Bật mã QR cho cả lớp quét điện thoại gửi câu hỏi / lời chúc (ẩn danh hoặc để tên, không cần đăng nhập) hiện ngay lên sân khấu.",
+    accent: "from-emerald-500 to-sky-600",
+  },
+  {
+    id: "random_spotlight",
+    code: "10",
+    venue: "restaurant",
+    label: "Vòng Quay Gương Mặt Bất Ngờ",
+    shortLabel: "Random Tự Giới Thiệu",
+    description: "Quay ngẫu nhiên 1 thành viên trong danh sách tham dự lên sóng tự giới thiệu & giao lưu (bật khi cần).",
+    accent: "from-fuchsia-500 to-amber-500",
+    optional: true,
   },
 ];
 
@@ -331,14 +369,16 @@ export function createDefaultStageConfig(): StageConfig {
     eventTitle: "TCDN4 K33 UEH • 15 NĂM HỘI NGỘ",
     eventSubtitle: "2011 – 2026 • Trở về thanh xuân, gắn kết tương lai",
     audio: {
-      lecture_polaroid: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền Dòng Ký Ức 15 Năm" },
-      gala_journey_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc intro Hành trình 15 năm", loop: false },
+      lecture_polaroid: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền Dòng Ký Ức 15 Năm (TV Nhà hàng)" },
+      gala_journey_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc chờ Giảng đường (tự tắt khi phát YouTube)", loop: false },
       award_far_away: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc trao giải Team từ xa" },
       award_top_f1: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc trao giải Năng suất F1" },
       award_transformation: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc vui Before / After" },
       team_singles: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc sôi động Team Độc thân" },
       birthday_dec: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Happy Birthday TCDN4" },
       remote_wishes_video: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền lời chúc từ xa" },
+      live_qa: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc nền nhẹ nhàng phần Hỏi Đáp QR" },
+      random_spotlight: { ...DEFAULT_AUDIO_ITEM, musicTitle: "Nhạc sôi động Vòng Quay Bất Ngờ" },
     },
     lecture: {
       bannerTitle: "DÒNG KÝ ỨC 15 NĂM TCDN4 K33",
@@ -350,11 +390,11 @@ export function createDefaultStageConfig(): StageConfig {
       frames: [],
     },
     galaJourney: {
-      title: "HÀNH TRÌNH 15 NĂM TCDN4 K33",
-      subtitle: "Từ giảng đường Nguyễn Đình Chiểu đến ngày hội ngộ 2026",
+      title: "NGƯỢC VỀ THANH XUÂN TC4",
+      subtitle: "Hành trình 15 năm từ giảng đường Cơ sở B UEH đến ngày hội ngộ 2026",
       videoUrl: "",
       posterUrl: "/images/ueh-group.jpg",
-      description: "Gắn link video hoặc nạp trực tiếp file .mp4 từ ổ cứng laptop để phát toàn màn hình không độ trễ.",
+      description: "Dán link YouTube (hoặc upload / nạp file MP4 từ máy tính) để bật toàn màn hình tại Giảng đường UEH.",
     },
     farAway: {
       title: "VINH DANH TEAM VƯỢT NGÀN DẶM VỀ HỌP LỚP",
@@ -446,6 +486,23 @@ export function createDefaultStageConfig(): StageConfig {
       mcPrompt: "Cả hội trường cùng hướng mắt lên màn hình và vỗ tay thật lớn đón nhận tình cảm từ những người bạn phương xa nhé!",
       videos: [],
     },
+    liveQa: {
+      title: "QUÉT MÃ QR — HỎI XOÁY ĐÁP XOAY & LỜI CHÚC K33",
+      subtitle: "Mở camera điện thoại quét QR để gửi ngay câu hỏi giao lưu hoặc lời chúc (có thể ẩn danh, không cần đăng nhập!)",
+      mcPrompt: "Cả nhà cùng rút điện thoại quét mã QR bên trái — câu hỏi hóc búa hay lời nhắn ẩn danh nào sẽ lên sóng ngay bây giờ đây?",
+      customBaseUrl: "",
+    },
+    randomSpotlight: {
+      title: "VÒNG QUAY GƯƠNG MẶT BẤT NGỜ",
+      subtitle: "Chạm tay định mệnh — Chọn ngẫu nhiên 1 thành viên tham dự lên sóng tự giới thiệu & giao lưu cùng cả lớp!",
+      mcPrompt: "Trống dồn nổi lên! Ai sẽ là gương mặt may mắn tiếp theo cầm micro chia sẻ đôi lời và chụp hình kỷ niệm nào?",
+      introPrompts: [
+        "Giới thiệu nhanh: Hiện bạn đang làm lĩnh vực gì, ở đâu và có mấy bé F1 rồi?",
+        "Kể 1 kỷ niệm \"dở khóc dở cười\" đáng nhớ nhất thời sinh viên TCDN4!",
+        "Nếu quay lại năm 2007, bạn muốn nhắn nhủ điều gì với bản thân hồi mới vào UEH?",
+        "Mời bạn gửi 1 lời chúc thật chất tới đại gia đình TCDN4 K33 hôm nay!",
+      ],
+    },
   };
 }
 
@@ -493,6 +550,10 @@ export function mergeStageConfig(raw: Partial<StageConfig> | null | undefined): 
     galaJourney: {
       ...def.galaJourney,
       ...(raw.galaJourney || {}),
+      title:
+        !raw.galaJourney?.title || raw.galaJourney.title === "HÀNH TRÌNH 15 NĂM TCDN4 K33"
+          ? def.galaJourney.title
+          : raw.galaJourney.title,
     },
     farAway: {
       title: raw.farAway?.title || def.farAway.title,
@@ -530,6 +591,21 @@ export function mergeStageConfig(raw: Partial<StageConfig> | null | undefined): 
       subtitle: raw.remoteWishes?.subtitle || def.remoteWishes.subtitle,
       mcPrompt: raw.remoteWishes?.mcPrompt || def.remoteWishes.mcPrompt,
       videos: Array.isArray(raw.remoteWishes?.videos) ? raw.remoteWishes.videos : def.remoteWishes.videos,
+    },
+    liveQa: {
+      title: raw.liveQa?.title || def.liveQa.title,
+      subtitle: raw.liveQa?.subtitle || def.liveQa.subtitle,
+      mcPrompt: raw.liveQa?.mcPrompt || def.liveQa.mcPrompt,
+      customBaseUrl: typeof raw.liveQa?.customBaseUrl === "string" ? raw.liveQa.customBaseUrl : "",
+    },
+    randomSpotlight: {
+      title: raw.randomSpotlight?.title || def.randomSpotlight.title,
+      subtitle: raw.randomSpotlight?.subtitle || def.randomSpotlight.subtitle,
+      mcPrompt: raw.randomSpotlight?.mcPrompt || def.randomSpotlight.mcPrompt,
+      introPrompts:
+        Array.isArray(raw.randomSpotlight?.introPrompts) && raw.randomSpotlight.introPrompts.length > 0
+          ? raw.randomSpotlight.introPrompts
+          : def.randomSpotlight.introPrompts,
     },
   };
 }

@@ -8,6 +8,7 @@ import {
   Camera,
   CheckCircle2,
   Clapperboard,
+  Dices,
   Film,
   Heart,
   Loader2,
@@ -17,6 +18,7 @@ import {
   Plane,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   Save,
   Trash2,
@@ -29,6 +31,7 @@ import { useAlumniData } from "@/components/AlumniDataProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   createDefaultStageConfig,
+  extractYouTubeId,
   isDecemberBirthday,
   mergeStageConfig,
   STAGE_SECTIONS,
@@ -43,6 +46,7 @@ import {
 import MediaPickerField from "./stage/MediaPickerField";
 import AudioTrimEditor from "./stage/AudioTrimEditor";
 import MemoryChaptersEditor from "./stage/MemoryChaptersEditor";
+import LiveQaAdminPanel from "./stage/LiveQaAdminPanel";
 import StagePresenter from "./stage/StagePresenter";
 
 interface GalleryQuickItem {
@@ -61,6 +65,8 @@ const SECTION_ICONS: Record<StageSectionId, typeof Clapperboard> = {
   team_singles: Heart,
   birthday_dec: Cake,
   remote_wishes_video: Video,
+  live_qa: QrCode,
+  random_spotlight: Dices,
 };
 
 function uid(prefix: string) {
@@ -75,12 +81,12 @@ export default function StagePanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [editingSection, setEditingSection] = useState<StageSectionId>("lecture_polaroid");
+  const [editingSection, setEditingSection] = useState<StageSectionId>("gala_journey_video");
   const autoHydratedRef = useRef(false);
 
   // Fullscreen Stage Presenter state
   const [presenterOpen, setPresenterOpen] = useState(false);
-  const [presenterSection, setPresenterSection] = useState<StageSectionId>("lecture_polaroid");
+  const [presenterSection, setPresenterSection] = useState<StageSectionId>("gala_journey_video");
 
   // Client-side Local File Overrides
   const [localOverrides, setLocalOverrides] = useState<Record<string, string>>({});
@@ -93,6 +99,16 @@ export default function StagePanel() {
   } | null>(null);
   const [galleryItems, setGalleryItems] = useState<GalleryQuickItem[]>([]);
   const [loadingGallery, setLoadingGallery] = useState(false);
+  const [liveQaCount, setLiveQaCount] = useState<number>(0);
+
+  useEffect(() => {
+    fetch(`/api/stage-qa?t=${Date.now()}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.items)) setLiveQaCount(d.items.length);
+      })
+      .catch(() => {});
+  }, []);
 
   const loadConfig = useCallback(async () => {
     setLoading(true);
@@ -386,15 +402,14 @@ export default function StagePanel() {
             hasMusic,
           };
         }
-        case "gala_journey_video":
+        case "gala_journey_video": {
+          const url = localOverrides["gala:journey_video"] || config.galaJourney.videoUrl;
+          const isYt = Boolean(extractYouTubeId(url));
           return {
-            summary:
-              localOverrides["gala:journey_video"] || config.galaJourney.videoUrl
-                ? "Đã gắn video"
-                : "Chưa gắn video",
-            hasCover: false,
+            summary: isYt ? "Đã gắn link YouTube" : url ? "Đã gắn video" : "Chưa gắn link YouTube",
             hasMusic,
           };
+        }
         case "award_far_away":
           return {
             summary: `${config.farAway.members.length} thành viên`,
@@ -432,9 +447,21 @@ export default function StagePanel() {
             summary: `${config.remoteWishes.videos.length} video`,
             hasMusic,
           };
+        case "live_qa":
+          return {
+            summary: `QR /qa · ${liveQaCount} câu hỏi & lời chúc`,
+            hasMusic,
+          };
+        case "random_spotlight": {
+          const attendingPool = registrations.filter((r) => r.registrationType !== "shirt_only").length;
+          return {
+            summary: `${attendingPool} bạn tham dự sẵn sàng quay`,
+            hasMusic,
+          };
+        }
       }
     },
-    [config, localOverrides]
+    [config, localOverrides, liveQaCount, registrations]
   );
 
   const sortedProfiles = useMemo(() => {
@@ -574,7 +601,7 @@ export default function StagePanel() {
         {/* Venue 1: Giảng đường */}
         <div className="mb-4">
           <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Địa điểm 1 · Giảng đường UEH
+            Địa điểm 1 · Giảng đường UEH (Chiếu video YouTube mở màn)
           </p>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
             {lectureSections.map((sec) => {
@@ -592,15 +619,16 @@ export default function StagePanel() {
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
                       {sec.code}
                     </span>
-                    <Icon size={17} className="shrink-0 text-slate-500" />
+                    <Icon size={17} className="shrink-0 text-ueh" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200">
+                          Video YouTube
+                        </span>
+                      </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>{st.summary}</span>
-                        <span>·</span>
-                        <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
-                          {st.hasMusic ? "Đã gắn nhạc" : "Chưa gắn nhạc"}
-                        </span>
                       </div>
                     </div>
                   </div>
@@ -623,7 +651,7 @@ export default function StagePanel() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh-light"
                     >
                       <Play size={12} className="fill-white" />
-                      <span>Trình chiếu</span>
+                      <span>Bật tại Giảng đường</span>
                     </button>
                   </div>
                 </div>
@@ -634,19 +662,34 @@ export default function StagePanel() {
 
         {/* Venue 2: Nhà hàng */}
         <div>
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Địa điểm 2 · Nhà hàng Ẩm Thực Quê Nhà (Mục 2 – 8)
-          </p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Địa điểm 2 · Nhà hàng Ẩm Thực Quê Nhà (TV chạy nền Mục 2 &amp; xen kẽ giao lưu Mục 3 – 10)
+            </p>
+            <button
+              type="button"
+              onClick={() => launchStage("lecture_polaroid")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ueh-orange px-3 py-1 text-[11px] font-black text-white shadow-2xs transition hover:brightness-105 cursor-pointer"
+            >
+              <Play size={11} className="fill-white" />
+              <span>Bật TV Nhà hàng (Chạy nền Dòng Ký Ức)</span>
+            </button>
+          </div>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
             {restaurantSections.map((sec) => {
               const Icon = SECTION_ICONS[sec.id];
               const st = getSectionStatus(sec.id);
               const isEditing = editingSection === sec.id;
+              const isDefaultBackdrop = sec.id === "lecture_polaroid";
               return (
                 <div
                   key={sec.id}
                   className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition sm:flex-row sm:items-center ${
-                    isEditing ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
+                    isEditing
+                      ? "bg-slate-50"
+                      : isDefaultBackdrop
+                      ? "bg-amber-50/45 hover:bg-amber-50/70"
+                      : "bg-white hover:bg-slate-50/60"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -654,14 +697,34 @@ export default function StagePanel() {
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
                         isEditing
                           ? "bg-ueh text-white"
+                          : isDefaultBackdrop
+                          ? "bg-ueh-orange text-white"
                           : "bg-slate-100 text-slate-700"
                       }`}
                     >
                       {sec.code}
                     </span>
-                    <Icon size={16} className="shrink-0 text-slate-400" />
+                    <Icon
+                      size={16}
+                      className={`shrink-0 ${isDefaultBackdrop ? "text-ueh-orange" : "text-slate-400"}`}
+                    />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                        {isDefaultBackdrop ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                            Mặc định chạy nền TV
+                          </span>
+                        ) : sec.optional ? (
+                          <span className="rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                            Tùy chọn • Bật khi cần
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                            Xen kẽ giao lưu
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                         <span>{st.summary}</span>
                         <span>·</span>
@@ -871,12 +934,12 @@ export default function StagePanel() {
           />
         )}
 
-        {/* 2. VIDEO HÀNH TRÌNH 15 NĂM */}
+        {/* 1. NGƯỢC VỀ THANH XUÂN TC4 (CHIẾU VIDEO YOUTUBE TẠI GIẢNG ĐƯỜNG UEH) */}
         {editingSection === "gala_journey_video" && (
           <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">Tiêu đề Video</label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Tiêu đề màn chiếu</label>
                 <input
                   type="text"
                   value={config.galaJourney.title}
@@ -906,13 +969,14 @@ export default function StagePanel() {
             </div>
 
             <MediaPickerField
-              label="Video Hành Trình 15 Năm (upload sau — hỗ trợ MP4, YouTube ẩn hoặc Nạp từ máy tính)"
+              label="Link Video YouTube — Ngược Về Thanh Xuân TC4 (dán link YouTube, MP4 hoặc nạp trực tiếp từ máy tính)"
               accept="video/*"
               kind="video"
               value={config.galaJourney.videoUrl}
               overrideKey="gala:journey_video"
               localOverrideUrl={localOverrides["gala:journey_video"]}
               localFileName={localFileNames["gala:journey_video"]}
+              placeholder="Dán link YouTube (VD: https://youtu.be/... hoặc https://youtube.com/watch?v=...)"
               onChangeUrl={(url) =>
                 updateConfig((prev) => ({
                   ...prev,
@@ -923,8 +987,30 @@ export default function StagePanel() {
               onClearLocalOverride={handleClearLocalOverride}
             />
 
+            {(() => {
+              const ytId = extractYouTubeId(config.galaJourney.videoUrl);
+              if (!ytId) return null;
+              return (
+                <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                  <img
+                    src={`https://img.youtube.com/vi/${ytId}/mqdefault.jpg`}
+                    alt="YouTube preview"
+                    className="h-14 w-24 shrink-0 rounded-lg object-cover ring-1 ring-emerald-200"
+                  />
+                  <div className="min-w-0 text-xs">
+                    <p className="font-black text-emerald-900">
+                      ✓ Đã nhận diện Video YouTube hợp lệ (ID: {ytId})
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-emerald-700">
+                      Khi lên Giảng đường UEH, bấm <strong>Bật tại Giảng đường</strong> để phát toàn màn hình ngay (nhạc nền sẽ tự tắt để tiếng YouTube rõ nét).
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+
             <MediaPickerField
-              label="Ảnh bìa (Poster) trước khi bấm Play"
+              label="Ảnh bìa (Poster) khi dùng file MP4"
               accept="image/*"
               kind="image"
               value={config.galaJourney.posterUrl}
@@ -1984,6 +2070,92 @@ export default function StagePanel() {
           </div>
         )}
 
+        {/* 9. HỎI ĐÁP & LỜI CHÚC TRỰC TIẾP QUA MÃ QR */}
+        {editingSection === "live_qa" && (
+          <div className="space-y-4">
+            {renderSectionCopyEditor({
+              title: config.liveQa.title,
+              subtitle: config.liveQa.subtitle,
+              mcPrompt: config.liveQa.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({ ...prev, liveQa: { ...prev.liveQa, title: v } })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({ ...prev, liveQa: { ...prev.liveQa, subtitle: v } })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({ ...prev, liveQa: { ...prev.liveQa, mcPrompt: v } })),
+            })}
+
+            <LiveQaAdminPanel
+              customBaseUrl={config.liveQa.customBaseUrl}
+              onChangeCustomBaseUrl={(val) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  liveQa: { ...prev.liveQa, customBaseUrl: val },
+                }))
+              }
+              onItemsCountChange={setLiveQaCount}
+            />
+          </div>
+        )}
+
+        {/* 10. VÒNG QUAY GƯƠNG MẶT BẤT NGỜ (RANDOM TỰ GIỚI THIỆU) */}
+        {editingSection === "random_spotlight" && (
+          <div className="space-y-4">
+            {renderSectionCopyEditor({
+              title: config.randomSpotlight.title,
+              subtitle: config.randomSpotlight.subtitle,
+              mcPrompt: config.randomSpotlight.mcPrompt,
+              onChangeTitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  randomSpotlight: { ...prev.randomSpotlight, title: v },
+                })),
+              onChangeSubtitle: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  randomSpotlight: { ...prev.randomSpotlight, subtitle: v },
+                })),
+              onChangeMcPrompt: (v) =>
+                updateConfig((prev) => ({
+                  ...prev,
+                  randomSpotlight: { ...prev.randomSpotlight, mcPrompt: v },
+                })),
+            })}
+
+            <div className="rounded-xl border border-fuchsia-200/80 bg-fuchsia-50/40 p-4 text-xs text-slate-700">
+              <p className="font-black text-fuchsia-950">
+                Danh sách quay tự động đồng bộ từ Danh sách tham dự ({registrations.filter((r) => r.registrationType !== "shirt_only").length} thành viên)
+              </p>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Chỉ lấy các bạn đăng ký tham gia trực tiếp (tự loại bỏ nhóm chỉ nhận áo). Trên màn chiếu có bộ lọc theo lớp (TC10/TC11/TC12), chống quay trùng và phím tắt <strong>Space</strong> để quay cực nhanh khi cần bật!
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Danh sách câu gợi ý tự giới thiệu 30 giây (mỗi dòng 1 câu — tự bốc ngẫu nhiên khi quay trúng)
+              </label>
+              <textarea
+                rows={5}
+                value={(config.randomSpotlight.introPrompts || []).join("\n")}
+                onChange={(e) =>
+                  updateConfig((prev) => ({
+                    ...prev,
+                    randomSpotlight: {
+                      ...prev.randomSpotlight,
+                      introPrompts: e.target.value
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                    },
+                  }))
+                }
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium text-slate-800 focus:border-ueh focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
         {/* BOTTOM SAVE BAR */}
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -2064,6 +2236,7 @@ export default function StagePanel() {
         initialSection={presenterSection}
         config={config}
         profiles={profiles}
+        registrations={registrations}
         localOverrides={localOverrides}
         onClose={() => setPresenterOpen(false)}
       />

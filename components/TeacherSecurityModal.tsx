@@ -52,7 +52,7 @@ export default function TeacherSecurityModal() {
 
   useEffect(() => {
     setMounted(true);
-    if (pathname === "/privacy" || pathname === "/terms") {
+    if (pathname === "/privacy" || pathname === "/terms" || pathname === "/qa") {
       setIsOpen(false);
       return;
     }
@@ -64,7 +64,7 @@ export default function TeacherSecurityModal() {
     } catch {}
   }, [pathname]);
 
-  if (!mounted || !isOpen || pathname === "/privacy" || pathname === "/terms") return null;
+  if (!mounted || !isOpen || pathname === "/privacy" || pathname === "/terms" || pathname === "/qa") return null;
 
   const toggleSelect = (id: string) => {
     setStatus("idle");
