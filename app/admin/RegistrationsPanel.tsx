@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Coffee,
   Copy,
@@ -24,7 +25,7 @@ import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { getAvatarInitials } from "@/lib/avatar";
 import { DEFAULT_BANK_INFO, fetchBankInfo, getBankInfo, type BankConfig } from "@/lib/bank";
 import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
-import type { ExpenseItem } from "@/lib/expenses";
+import { isPlannedExpense, type ExpenseItem } from "@/lib/expenses";
 import MemberQrModal, { type QrTargetMember } from "@/app/admin/MemberQrModal";
 import ExpensesSection from "@/app/admin/ExpensesSection";
 
@@ -205,14 +206,42 @@ export default function RegistrationsPanel() {
 
   const copyShirtSummary = () => {
     const summary: Record<string, number> = {};
+    const extraNotes: string[] = [];
+    let grandTotal = 0;
+
     list.forEach((r) => {
-      summary[r.shirtSize] = (summary[r.shirtSize] || 0) + 1;
+      const baseSize = (r.shirtSize || "L (Nam)").trim();
+      summary[baseSize] = (summary[baseSize] || 0) + 1;
+      grandTotal += 1;
+      if (Array.isArray(r.extraShirts) && r.extraShirts.length > 0) {
+        const parts: string[] = [];
+        r.extraShirts.forEach((ex) => {
+          const exSize = String(ex.size || "").trim();
+          const qty = Math.max(0, Math.floor(Number(ex.quantity) || 0));
+          if (exSize && qty > 0) {
+            summary[exSize] = (summary[exSize] || 0) + qty;
+            grandTotal += qty;
+            parts.push(`${qty} áo ${exSize}${ex.note ? ` (${ex.note})` : ""}`);
+          }
+        });
+        if (parts.length > 0) {
+          extraNotes.push(`- ${r.fullName} (${r.className}): 1 áo ${baseSize} + ${parts.join(", ")}`);
+        }
+      }
     });
+
     const text = Object.entries(summary)
-      .map(([size, count]) => `${size}: ${count} áo`)
+      .sort((a, b) => b[1] - a[1])
+      .map(([size, count]) => `- ${size}: ${count} áo`)
       .join("\n");
-    navigator.clipboard.writeText(`TỔNG HỢP SIZE ÁO TCDN4 15 NĂM:\n${text}`);
-    toast.success("Đã sao chép bảng tổng hợp size áo để gửi xưởng may!");
+
+    const extraSection =
+      extraNotes.length > 0 ? `\n\nGHI CHÚ ĐẶT THÊM THEO NHÓM:\n${extraNotes.join("\n")}` : "";
+
+    navigator.clipboard.writeText(
+      `TỔNG HỢP SIZE ÁO TCDN4 15 NĂM (Tổng cộng: ${grandTotal} áo):\n${text}${extraSection}`
+    );
+    toast.success(`Đã sao chép bảng tổng hợp ${grandTotal} áo để gửi xưởng may!`);
   };
 
   const attendingMembers = list.filter((r) => r.registrationType !== "shirt_only");
@@ -260,6 +289,8 @@ export default function RegistrationsPanel() {
   });
 
   const freeCount = list.filter((r) => r.registrationType === "attending_free").length;
+  const confirmedCount = list.filter((r) => r.status === "confirmed").length;
+  const pendingList = list.filter((r) => r.status !== "confirmed");
   const confirmedPaidCount = list.filter(
     (r) => r.status === "confirmed" && r.registrationType !== "attending_free"
   ).length;
@@ -272,12 +303,40 @@ export default function RegistrationsPanel() {
       const amt = typeof r.paidAmount === "number" && r.paidAmount >= 0 ? r.paidAmount : fallback;
       return sum + amt;
     }, 0);
+  const totalPendingExpected = pendingList.reduce((sum, r) => {
+    if (r.registrationType === "attending_free") return sum;
+    const fallback =
+      r.registrationType === "shirt_only" ? bankInfo.shirtOnlyAmount || 250000 : bankInfo.amount;
+    const amt = typeof r.paidAmount === "number" && r.paidAmount > 0 ? r.paidAmount : fallback;
+    return sum + amt;
+  }, 0);
   const totalGuests = list.reduce(
     (sum, r) => sum + (r.registrationType === "shirt_only" ? 0 : Number(r.guestsCount) || 0),
     0
   );
-  const totalSpent = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalShirtsOrdered = list.reduce((sum, r) => {
+    const extraQty = Array.isArray(r.extraShirts)
+      ? r.extraShirts.reduce((s, x) => s + Math.max(0, Math.floor(Number(x.quantity) || 0)), 0)
+      : 0;
+    return sum + 1 + extraQty;
+  }, 0);
+  const paidExpenses = expenses.filter((e) => !isPlannedExpense(e));
+  const plannedExpenses = expenses.filter((e) => isPlannedExpense(e));
+  const totalSpent = paidExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalPlanned = plannedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalAllBudget = totalSpent + totalPlanned;
   const fundBalance = totalPaid - totalSpent;
+  const projectedBalance = fundBalance - totalPlanned;
+  const projectedWithPending = projectedBalance + totalPendingExpected;
+
+  const cashflowDenominator = Math.max(totalPaid + totalPendingExpected, totalAllBudget, 1);
+  const spentPct = Math.min(100, Math.round((totalSpent / cashflowDenominator) * 100));
+  const plannedPct = Math.min(100 - spentPct, Math.round((totalPlanned / cashflowDenominator) * 100));
+  const collectedPct = Math.min(100, Math.round((totalPaid / cashflowDenominator) * 100));
+  const pendingIncomePct = Math.min(
+    100 - collectedPct,
+    Math.round((totalPendingExpected / cashflowDenominator) * 100)
+  );
 
   return (
     <div className="space-y-6">
@@ -310,106 +369,231 @@ export default function RegistrationsPanel() {
             onClick={copyShirtSummary}
             className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-800 transition-colors cursor-pointer"
           >
-            <Shirt size={14} /> Xuất Bảng Size Áo
+            <Shirt size={14} /> Xuất Bảng Size Áo ({totalShirtsOrdered} áo)
           </button>
         </div>
       </div>
 
-      {/* Registration Stats Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase text-slate-400">Tổng Đăng Ký</div>
-          <div className="text-2xl font-black text-slate-900 mt-1">{list.length}</div>
-          <div className="text-[10px] text-slate-500">
-            {totalGuests > 0 ? `+${totalGuests} người thân (${list.length + totalGuests} khách)` : "Thành viên & Khách"}
+      {/* Bảng Điều Khiển Tài Chính Quỹ Họp Lớp Trực Quan (Thu - Thực Chi - Tồn Quỹ - Dự Chi 12/12) */}
+      <div className="rounded-3xl border border-blue-100/90 bg-gradient-to-br from-blue-50/70 via-white to-emerald-50/50 p-4 sm:p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-ueh text-ueh-gold shadow-2xs">
+              <Wallet size={14} />
+            </span>
+            <div>
+              <h2 className="text-xs sm:text-sm font-black uppercase tracking-wide text-ueh">
+                Bảng Cân Đối Thu — Thực Chi — Dự Chi Quỹ 15 Năm
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Tổng đăng ký: <strong className="text-slate-800">{list.length}</strong> phiếu (
+                <strong className="text-emerald-700">{confirmedCount}</strong> xác nhận •{" "}
+                <strong className="text-amber-700">{pendingList.length}</strong> chờ CK) • Tổng đặt áo:{" "}
+                <strong className="text-ueh">{totalShirtsOrdered} áo</strong>
+                {totalGuests > 0 ? ` • +${totalGuests} người thân` : ""}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 font-bold text-slate-700">
+              Tổng dự toán chi: {totalAllBudget.toLocaleString("vi-VN")}đ
+            </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase text-slate-400">Đã Xác Nhận</div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">
-            {list.filter((r) => r.status === "confirmed").length}
+        {/* 4 Financial KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* 1. Tổng Thu Thực Tế */}
+          <div className="rounded-2xl bg-white border border-emerald-100 p-4 shadow-2xs flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                1. Tổng Thu Thực Tế
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <TrendingUp size={15} />
+              </span>
+            </div>
+            <div className="mt-2">
+              <div className="text-xl font-black text-emerald-700 tracking-tight">
+                +{totalPaid.toLocaleString("vi-VN")}đ
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                {confirmedPaidCount} bạn đã CK{freeCount > 0 ? ` • ${freeCount} miễn phí` : ""}
+              </div>
+              {totalPendingExpected > 0 && (
+                <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-sky-50 border border-sky-200/80 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                  +{totalPendingExpected.toLocaleString("vi-VN")}đ dự thu ({pendingList.length} bạn chờ CK)
+                </div>
+              )}
+            </div>
           </div>
-          <div className="text-[10px] text-emerald-600 font-semibold">
-            {freeCount > 0
-              ? `${confirmedPaidCount} đã CK • ${freeCount} miễn phí (0đ)`
-              : "Đã xác nhận tiền"}
+
+          {/* 2. Đã Chi Thực Tế */}
+          <button
+            type="button"
+            onClick={() => setSubTab("expenses")}
+            className="text-left rounded-2xl bg-white border border-rose-100 p-4 shadow-2xs hover:border-rose-300 transition-colors cursor-pointer flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-500">
+                2. Đã Chi Thực Tế
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                <TrendingDown size={15} />
+              </span>
+            </div>
+            <div className="mt-2">
+              <div className="text-xl font-black text-rose-600 tracking-tight">
+                -{totalSpent.toLocaleString("vi-VN")}đ
+              </div>
+              <div className="text-[11px] text-slate-500 mt-1">
+                {paidExpenses.length} khoản đã thanh toán
+              </div>
+              <div className="mt-1 text-[10px] font-bold text-rose-600">
+                Bấm xem sổ chi &amp; bill →
+              </div>
+            </div>
+          </button>
+
+          {/* 3. Tồn Quỹ Hiện Tại (Tiền mặt còn trong TK) */}
+          <div className="rounded-2xl bg-ueh text-white p-4 shadow-sm flex flex-col justify-between ring-1 ring-ueh-gold/30">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-blue-200">
+                3. Tồn Quỹ Hiện Tại
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-ueh-gold">
+                <Wallet size={15} />
+              </span>
+            </div>
+            <div className="mt-2">
+              <div
+                className={`text-xl font-black tracking-tight ${
+                  fundBalance < 0 ? "text-rose-300" : "text-ueh-gold"
+                }`}
+              >
+                {fundBalance.toLocaleString("vi-VN")}đ
+              </div>
+              <div className="text-[11px] text-blue-100/90 mt-1">
+                = Tổng thu − Đã chi thực tế
+              </div>
+              <div className="mt-1 text-[10px] font-semibold text-blue-200/90">
+                Tiền mặt đang còn trong tài khoản quỹ
+              </div>
+            </div>
           </div>
+
+          {/* 4. Dự Chi 12/12 & Dự Kiến Cuối */}
+          <button
+            type="button"
+            onClick={() => setSubTab("expenses")}
+            className="text-left rounded-2xl bg-white border border-amber-200/90 p-4 shadow-2xs hover:border-amber-400 transition-colors cursor-pointer flex flex-col justify-between"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wide text-amber-800">
+                4. Dự Chi 12/12 ({plannedExpenses.length} khoản)
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <ClipboardList size={15} />
+              </span>
+            </div>
+            <div className="mt-2">
+              <div className="text-xl font-black text-amber-700 tracking-tight">
+                -{totalPlanned.toLocaleString("vi-VN")}đ
+              </div>
+              <div className="mt-1 text-[11px] font-bold text-slate-700">
+                Dự kiến còn:{" "}
+                <span className={projectedBalance < 0 ? "text-rose-600" : "text-emerald-700"}>
+                  {projectedBalance >= 0 ? "+" : ""}
+                  {projectedBalance.toLocaleString("vi-VN")}đ
+                </span>
+              </div>
+              {totalPendingExpected > 0 && (
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  Nếu thu đủ chờ CK:{" "}
+                  <strong className={projectedWithPending < 0 ? "text-amber-700" : "text-emerald-700"}>
+                    {projectedWithPending >= 0 ? "+" : ""}
+                    {projectedWithPending.toLocaleString("vi-VN")}đ
+                  </strong>
+                </div>
+              )}
+            </div>
+          </button>
         </div>
 
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase text-slate-400">Chờ Đối Soát</div>
-          <div className="text-2xl font-black text-amber-600 mt-1">
-            {list.filter((r) => r.status === "pending").length}
+        {/* Visual Dual Progress Bar: Nguồn Thu vs Thực Chi & Dự Chi */}
+        <div className="rounded-2xl bg-white/90 border border-slate-200/70 p-3.5 space-y-2.5">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-slate-700">
+                Nguồn thu quỹ ({totalPaid.toLocaleString("vi-VN")}đ đã thu
+                {totalPendingExpected > 0 ? ` + ${totalPendingExpected.toLocaleString("vi-VN")}đ chờ CK` : ""})
+              </span>
+              <span className="font-black text-emerald-700">
+                {(totalPaid + totalPendingExpected).toLocaleString("vi-VN")}đ
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+              <div
+                style={{ width: `${collectedPct}%` }}
+                className="h-full bg-emerald-500 transition-all duration-500"
+                title={`Đã thu thực tế: ${totalPaid.toLocaleString("vi-VN")}đ`}
+              />
+              {pendingIncomePct > 0 && (
+                <div
+                  style={{ width: `${pendingIncomePct}%` }}
+                  className="h-full bg-sky-300 transition-all duration-500"
+                  title={`Đang chờ chuyển khoản: ${totalPendingExpected.toLocaleString("vi-VN")}đ`}
+                />
+              )}
+            </div>
           </div>
-          <div className="text-[10px] text-amber-600 font-semibold">Cần check sao kê</div>
-        </div>
 
-        <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-2xs">
-          <div className="text-[11px] font-bold uppercase text-slate-400">Kinh Phí Đã Thu</div>
-          <div className="text-lg sm:text-xl font-black text-blue-600 mt-1">
-            {totalPaid.toLocaleString("vi-VN")}đ
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-slate-700">
+                Kế hoạch chi ({totalSpent.toLocaleString("vi-VN")}đ đã chi +{" "}
+                {totalPlanned.toLocaleString("vi-VN")}đ dự chi 12/12)
+              </span>
+              <span className="font-black text-rose-600">
+                {totalAllBudget.toLocaleString("vi-VN")}đ
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+              <div
+                style={{ width: `${spentPct}%` }}
+                className="h-full bg-rose-500 transition-all duration-500"
+                title={`Đã chi thực tế: ${totalSpent.toLocaleString("vi-VN")}đ`}
+              />
+              {plannedPct > 0 && (
+                <div
+                  style={{ width: `${plannedPct}%` }}
+                  className="h-full bg-amber-400 transition-all duration-500"
+                  title={`Dự chi ngày 12/12: ${totalPlanned.toLocaleString("vi-VN")}đ`}
+                />
+              )}
+            </div>
           </div>
-          <div className="text-[10px] text-slate-500">
-            {freeCount > 0
-              ? `Không tính ${freeCount} bạn miễn phí (0đ)`
-              : "Quỹ tài chính sự kiện"}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-slate-600 pt-0.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Đã thu ({totalPaid.toLocaleString("vi-VN")}đ)
+            </span>
+            {totalPendingExpected > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-300" /> Chờ CK ({totalPendingExpected.toLocaleString("vi-VN")}đ)
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Đã chi ({totalSpent.toLocaleString("vi-VN")}đ)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Dự chi 12/12 ({totalPlanned.toLocaleString("vi-VN")}đ)
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Tổng Quan Quỹ Họp Lớp Minh Bạch: Tổng Thu - Tổng Chi - Tồn Quỹ */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-3xl border border-blue-100 bg-gradient-to-r from-blue-50/70 via-white to-emerald-50/60 p-4 shadow-2xs">
-        <div className="flex items-center gap-3 rounded-2xl bg-white/90 border border-emerald-100 p-3.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-            <TrendingUp size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Tổng Thu Quỹ</div>
-            <div className="text-base sm:text-lg font-black text-emerald-700 truncate">
-              +{totalPaid.toLocaleString("vi-VN")}đ
-            </div>
-            <div className="text-[10px] text-slate-500">{confirmedPaidCount} lượt đã đóng phí</div>
-          </div>
-        </div>
-
-        <div
-          onClick={() => setSubTab("expenses")}
-          className="flex items-center gap-3 rounded-2xl bg-white/90 border border-rose-100 p-3.5 cursor-pointer hover:border-rose-300 transition-colors"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
-            <TrendingDown size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Tổng Chi Quỹ</div>
-            <div className="text-base sm:text-lg font-black text-rose-600 truncate">
-              -{totalSpent.toLocaleString("vi-VN")}đ
-            </div>
-            <div className="text-[10px] text-slate-500">
-              {expenses.length} khoản chi minh bạch • Bấm xem sổ chi →
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-2xl bg-ueh text-white p-3.5 shadow-sm">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-ueh-gold">
-            <Wallet size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-blue-200">Tồn Quỹ Hiện Tại</div>
-            <div
-              className={`text-base sm:text-lg font-black truncate ${
-                fundBalance < 0 ? "text-rose-300" : "text-ueh-gold"
-              }`}
-            >
-              {fundBalance.toLocaleString("vi-VN")}đ
-            </div>
-            <div className="text-[10px] text-blue-100/90">Tổng thu trừ tổng chi thực tế</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Sub-tabs: Thu phí & Danh sách ĐK | Sổ Chi Tiêu & Bill */}
+      {/* Sub-tabs: Thu phí & Danh sách ĐK | Sổ Chi Tiêu & Dự Chi */}
       <div className="flex rounded-2xl bg-slate-100 p-1.5 gap-1.5">
         <button
           type="button"
@@ -433,7 +617,9 @@ export default function RegistrationsPanel() {
           }`}
         >
           <Receipt size={15} />
-          <span>Theo dõi Chi tiêu &amp; Upload Bill ({expenses.length})</span>
+          <span>
+            Sổ Chi Tiêu &amp; Dự Chi ({paidExpenses.length} đã chi • {plannedExpenses.length} dự chi)
+          </span>
         </button>
       </div>
 
@@ -442,6 +628,8 @@ export default function RegistrationsPanel() {
           expenses={expenses}
           loading={loadingExpenses}
           totalIncome={totalPaid}
+          totalPendingIncome={totalPendingExpected}
+          pendingCount={pendingList.length}
           confirmedPaidCount={confirmedPaidCount}
           freeCount={freeCount}
           onExpensesChange={setExpenses}
@@ -627,6 +815,15 @@ export default function RegistrationsPanel() {
                           +{item.guestsCount} người thân
                         </span>
                       )}
+                      {Array.isArray(item.extraShirts) && item.extraShirts.length > 0 && (
+                        <span
+                          title={item.note || ""}
+                          className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200/80 px-1.5 py-0.5 text-[10px] font-bold text-ueh whitespace-nowrap"
+                        >
+                          CK 2 lần • Tổng{" "}
+                          {1 + item.extraShirts.reduce((s, x) => s + (x.quantity || 0), 0)} áo
+                        </span>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -639,7 +836,19 @@ export default function RegistrationsPanel() {
                   {item.phone}
                 </td>
                 <td className="px-3 py-3 font-semibold text-slate-800 whitespace-nowrap">
-                  {item.shirtSize}
+                  <div className="flex flex-col gap-0.5">
+                    <span>{item.shirtSize}</span>
+                    {Array.isArray(item.extraShirts) &&
+                      item.extraShirts.map((ex, exIdx) => (
+                        <span
+                          key={`${ex.size}-${exIdx}`}
+                          title={ex.note || "Đặt thêm áo cho nhóm bạn"}
+                          className="inline-flex w-fit items-center gap-1 rounded-md bg-orange-50 border border-orange-200 px-1.5 py-0.5 text-[10px] font-bold text-ueh-orange"
+                        >
+                          +{ex.quantity} áo {ex.size}
+                        </span>
+                      ))}
+                  </div>
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap">
                   {item.registrationType === "shirt_only" ? (
@@ -699,6 +908,14 @@ export default function RegistrationsPanel() {
                       </>
                     )}
                   </button>
+                  {item.note && item.paidAmount > (bankInfo.amount || 1000000) && (
+                    <div
+                      title={item.note}
+                      className="mt-1 text-[10px] font-medium text-slate-500 max-w-[165px] mx-auto truncate"
+                    >
+                      {item.note}
+                    </div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   <div className="inline-flex items-center gap-1">

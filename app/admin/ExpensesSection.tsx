@@ -14,6 +14,8 @@ import {
   ExternalLink,
   Copy,
   CheckCheck,
+  CheckCircle2,
+  ClipboardList,
   Calendar,
   User,
   Image as ImageIcon,
@@ -28,8 +30,10 @@ import {
   formatExpenseDateTime,
   getExpenseCategoryMeta,
   isPdfUrl,
+  isPlannedExpense,
   type ExpenseCategory,
   type ExpenseItem,
+  type ExpenseStatus,
 } from "@/lib/expenses";
 
 function getLocalDateTimeNow(): string {
@@ -54,6 +58,8 @@ interface ExpensesSectionProps {
   expenses: ExpenseItem[];
   loading: boolean;
   totalIncome: number;
+  totalPendingIncome?: number;
+  pendingCount?: number;
   confirmedPaidCount: number;
   freeCount: number;
   openCreateSignal?: number;
@@ -64,6 +70,8 @@ export default function ExpensesSection({
   expenses,
   loading,
   totalIncome,
+  totalPendingIncome = 0,
+  pendingCount = 0,
   confirmedPaidCount,
   freeCount,
   onExpensesChange,
@@ -71,6 +79,7 @@ export default function ExpensesSection({
   const { profile } = useAuth();
   const toast = useToast();
 
+  const [statusFilter, setStatusFilter] = useState<"all" | "paid" | "planned">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -81,6 +90,7 @@ export default function ExpensesSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>("uniform");
+  const [expenseStatus, setExpenseStatus] = useState<ExpenseStatus>("paid");
   const [amount, setAmount] = useState<string>("");
   const [spentAt, setSpentAt] = useState<string>(getLocalDateTimeNow());
   const [spentBy, setSpentBy] = useState<string>("");
@@ -102,42 +112,71 @@ export default function ExpensesSection({
     return Array.from(names).slice(0, 8);
   }, [profile?.full_name, expenses]);
 
+  const paidItems = useMemo(() => expenses.filter((e) => !isPlannedExpense(e)), [expenses]);
+  const plannedItems = useMemo(() => expenses.filter((e) => isPlannedExpense(e)), [expenses]);
+
   const totalSpent = useMemo(
-    () => expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
-    [expenses]
+    () => paidItems.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    [paidItems]
+  );
+  const totalPlanned = useMemo(
+    () => plannedItems.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    [plannedItems]
   );
 
-  const categoryTotals = useMemo(() => {
-    const map: Record<string, number> = {};
+  const categoryBreakdown = useMemo(() => {
+    const map: Record<string, { paid: number; planned: number }> = {};
     for (const e of expenses) {
-      map[e.category] = (map[e.category] || 0) + (Number(e.amount) || 0);
+      if (!map[e.category]) map[e.category] = { paid: 0, planned: 0 };
+      const amt = Number(e.amount) || 0;
+      if (isPlannedExpense(e)) map[e.category].planned += amt;
+      else map[e.category].paid += amt;
     }
     return map;
   }, [expenses]);
 
   const filtered = useMemo(() => {
-    return expenses.filter((item) => {
-      if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.spentBy.toLowerCase().includes(q) ||
-          (item.note || "").toLowerCase().includes(q) ||
-          formatExpenseDateTime(item.spentAt).toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [expenses, categoryFilter, searchTerm]);
+    return expenses
+      .filter((item) => {
+        if (statusFilter === "paid" && isPlannedExpense(item)) return false;
+        if (statusFilter === "planned" && !isPlannedExpense(item)) return false;
+        if (categoryFilter !== "all" && item.category !== categoryFilter) return false;
+        if (searchTerm.trim()) {
+          const q = searchTerm.toLowerCase();
+          return (
+            item.title.toLowerCase().includes(q) ||
+            item.spentBy.toLowerCase().includes(q) ||
+            (item.note || "").toLowerCase().includes(q) ||
+            formatExpenseDateTime(item.spentAt).toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        // Nhóm Đã chi thực tế lên trước hoặc theo ngày mới nhất
+        const pa = isPlannedExpense(a) ? 1 : 0;
+        const pb = isPlannedExpense(b) ? 1 : 0;
+        if (pa !== pb) return pa - pb;
+        return (b.spentAt || b.createdAt || "").localeCompare(a.spentAt || a.createdAt || "");
+      });
+  }, [expenses, statusFilter, categoryFilter, searchTerm]);
 
-  const openCreateModal = (presetCategory: ExpenseCategory = "uniform") => {
+  const filteredSubtotal = useMemo(
+    () => filtered.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    [filtered]
+  );
+
+  const openCreateModal = (
+    presetCategory: ExpenseCategory = "uniform",
+    presetStatus: ExpenseStatus = "paid"
+  ) => {
     setEditingId(null);
     setCategory(presetCategory);
+    setExpenseStatus(presetStatus);
     setTitle("");
     setAmount("");
-    setSpentAt(getLocalDateTimeNow());
-    setSpentBy(profile?.full_name?.trim() || "Cao Tuấn Hiệp");
+    setSpentAt(presetStatus === "planned" ? "2026-12-12T09:00" : getLocalDateTimeNow());
+    setSpentBy(profile?.full_name?.trim() || "Ban Liên Lạc");
     setNote("");
     setBillUrls([]);
     setIsFormOpen(true);
@@ -146,6 +185,7 @@ export default function ExpensesSection({
   const openEditModal = (item: ExpenseItem) => {
     setEditingId(item.id);
     setCategory(item.category || "other");
+    setExpenseStatus(isPlannedExpense(item) ? "planned" : "paid");
     setTitle(item.title || "");
     setAmount(String(item.amount || ""));
     setSpentAt(normalizeDateTimeForInput(item.spentAt));
@@ -153,6 +193,34 @@ export default function ExpensesSection({
     setNote(item.note || "");
     setBillUrls(Array.isArray(item.billUrls) ? item.billUrls : []);
     setIsFormOpen(true);
+  };
+
+  const handleToggleExpenseStatus = async (item: ExpenseItem) => {
+    const nextStatus: ExpenseStatus = isPlannedExpense(item) ? "paid" : "planned";
+    setBusyId(item.id);
+    try {
+      const res = await authFetch("/api/expenses", {
+        method: "PATCH",
+        body: JSON.stringify({ id: item.id, status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không cập nhật được trạng thái");
+      }
+      if (Array.isArray(data.expenses)) {
+        onExpensesChange(data.expenses);
+      }
+      broadcastDataUpdate("settings");
+      toast.success(
+        nextStatus === "paid"
+          ? `Đã chuyển "${item.title}" sang Đã chi thực tế!`
+          : `Đã chuyển "${item.title}" về Dự chi.`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi chuyển trạng thái khoản chi");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleBillFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -222,6 +290,7 @@ export default function ExpensesSection({
           id: editingId || undefined,
           title: title.trim(),
           category,
+          status: expenseStatus,
           amount: numericAmount,
           spentAt,
           spentBy: spentBy.trim(),
@@ -277,31 +346,50 @@ export default function ExpensesSection({
 
   const handleCopyFinancialReport = () => {
     const balance = totalIncome - totalSpent;
-    const expenseLines =
-      expenses.length > 0
-        ? expenses
+    const projectedBalance = balance - totalPlanned;
+    const paidLines =
+      paidItems.length > 0
+        ? paidItems
             .map(
               (item, idx) =>
-                `${idx + 1}. [${getExpenseCategoryMeta(item.category).shortLabel}] ${item.title}\n` +
-                `   • Số tiền: -${item.amount.toLocaleString("vi-VN")}đ | Người chi: ${item.spentBy} | Lúc: ${formatExpenseDateTime(item.spentAt)}` +
-                `${item.billUrls?.length ? ` | Có ${item.billUrls.length} bill` : ""}`
+                `${idx + 1}. [${formatExpenseDateTime(item.spentAt).slice(0, 5)}] ${item.title}: -${item.amount.toLocaleString("vi-VN")}đ`
             )
             .join("\n")
         : "• Chưa phát sinh khoản chi nào.";
 
+    const plannedLines =
+      plannedItems.length > 0
+        ? plannedItems
+            .map(
+              (item, idx) =>
+                `${idx + 1}. ${item.title}: ~${item.amount.toLocaleString("vi-VN")}đ`
+            )
+            .join("\n")
+        : "• Không có khoản dự chi.";
+
     const report =
-      `📊 [BÁO CÁO THU - CHI QUỸ HỌP MẶT 15 NĂM TCDN4 K33]\n` +
+      `📊 [BÁO CÁO THU — CHI & DỰ CHI QUỸ 15 NĂM TCDN4 K33]\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `💰 TỔNG THU: +${totalIncome.toLocaleString("vi-VN")} VNĐ (${confirmedPaidCount} bạn đã CK${freeCount > 0 ? `, miễn phí ${freeCount} bạn tỉnh xa` : ""})\n` +
-      `🧾 TỔNG CHI: -${totalSpent.toLocaleString("vi-VN")} VNĐ (${expenses.length} khoản chi)\n` +
+      `💰 TỔNG THU THỰC TẾ: +${totalIncome.toLocaleString("vi-VN")} VNĐ (${confirmedPaidCount} bạn đã CK${freeCount > 0 ? `, miễn phí ${freeCount} bạn tỉnh xa` : ""})\n` +
+      (totalPendingIncome > 0
+        ? `⏳ Đang chờ CK: +${totalPendingIncome.toLocaleString("vi-VN")} VNĐ (${pendingCount} bạn)\n`
+        : "") +
+      `✅ ĐÃ CHI THỰC TẾ (${paidItems.length} khoản): -${totalSpent.toLocaleString("vi-VN")} VNĐ\n` +
       `🏦 TỒN QUỸ HIỆN TẠI: ${balance.toLocaleString("vi-VN")} VNĐ\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
-      `📌 CHI TIẾT CÁC KHOẢN CHI:\n${expenseLines}\n\n` +
+      `📋 DỰ CHI NGÀY 12/12 (${plannedItems.length} khoản): -${totalPlanned.toLocaleString("vi-VN")} VNĐ\n` +
+      `📌 DỰ KIẾN CÒN LẠI SAU SỰ KIỆN: ${projectedBalance >= 0 ? "+" : ""}${projectedBalance.toLocaleString("vi-VN")} VNĐ` +
+      (totalPendingIncome > 0
+        ? ` (nếu thu đủ ${pendingCount} bạn chờ CK: ${projectedBalance + totalPendingIncome >= 0 ? "+" : ""}${(projectedBalance + totalPendingIncome).toLocaleString("vi-VN")} VNĐ)`
+        : "") +
+      `\n━━━━━━━━━━━━━━━━━━━━\n` +
+      `🧾 1. CHI TIẾT CÁC KHOẢN ĐÃ CHI:\n${paidLines}\n\n` +
+      `🗓️ 2. CÁC KHOẢN DỰ CHI NGÀY 12/12:\n${plannedLines}\n\n` +
       `👉 Minh bạch tài chính tại: https://tcdn4.top/#event`;
 
     navigator.clipboard.writeText(report);
     setCopiedReport(true);
-    toast.success("Đã sao chép Báo cáo Thu - Chi (chuẩn Zalo)!");
+    toast.success("Đã sao chép Báo cáo Thu — Chi & Dự Chi (chuẩn Zalo)!");
     setTimeout(() => setCopiedReport(false), 2500);
   };
 
@@ -338,20 +426,97 @@ export default function ExpensesSection({
 
           <button
             type="button"
-            onClick={() => openCreateModal("uniform")}
+            onClick={() => openCreateModal("party", "planned")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
+          >
+            <ClipboardList size={14} className="text-amber-700" />
+            <span>+ Thêm dự chi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openCreateModal("uniform", "paid")}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-ueh to-ueh-light px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 active:scale-98 transition-all cursor-pointer"
           >
             <Plus size={15} className="text-ueh-gold" />
-            <span>Ghi khoản chi mới</span>
+            <span>Ghi khoản đã chi</span>
           </button>
         </div>
+      </div>
+
+      {/* Status Filter Tabs: Tất cả | Đã chi thực tế | Dự chi 12/12 */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("all")}
+          className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+            statusFilter === "all"
+              ? "border-ueh bg-blue-50/70 ring-2 ring-ueh/15"
+              : "border-slate-200/80 bg-white hover:border-slate-300"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-slate-500">
+            <span>Tất cả khoản chi</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700">
+              {expenses.length} khoản
+            </span>
+          </div>
+          <div className="text-base font-black text-slate-900 mt-1">
+            {(totalSpent + totalPlanned).toLocaleString("vi-VN")}đ
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("paid")}
+          className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+            statusFilter === "paid"
+              ? "border-rose-500 bg-rose-50/70 ring-2 ring-rose-500/15"
+              : "border-slate-200/80 bg-white hover:border-rose-200"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-rose-600">
+            <span className="inline-flex items-center gap-1">
+              <CheckCircle2 size={12} /> Đã chi thực tế
+            </span>
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] text-rose-700">
+              {paidItems.length} khoản
+            </span>
+          </div>
+          <div className="text-base font-black text-rose-600 mt-1">
+            -{totalSpent.toLocaleString("vi-VN")}đ
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("planned")}
+          className={`rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+            statusFilter === "planned"
+              ? "border-amber-500 bg-amber-50/80 ring-2 ring-amber-500/15"
+              : "border-slate-200/80 bg-white hover:border-amber-200"
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase text-amber-700">
+            <span className="inline-flex items-center gap-1">
+              <ClipboardList size={12} /> Dự chi 12/12
+            </span>
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] text-amber-800">
+              {plannedItems.length} khoản
+            </span>
+          </div>
+          <div className="text-base font-black text-amber-700 mt-1">
+            -{totalPlanned.toLocaleString("vi-VN")}đ
+          </div>
+        </button>
       </div>
 
       {/* Category breakdown chips */}
       {expenses.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {EXPENSE_CATEGORIES.map((cat) => {
-            const sum = categoryTotals[cat.id] || 0;
+            const catData = categoryBreakdown[cat.id] || { paid: 0, planned: 0 };
+            const sum = catData.paid + catData.planned;
             const active = categoryFilter === cat.id;
             return (
               <button
@@ -370,6 +535,21 @@ export default function ExpensesSection({
                 <div className="text-sm font-black text-slate-900 mt-0.5">
                   {sum.toLocaleString("vi-VN")}đ
                 </div>
+                {sum > 0 && (
+                  <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                    {catData.paid > 0 && (
+                      <span className="text-rose-600 font-semibold">
+                        Chi {(catData.paid / 1000000 >= 1 ? `${(catData.paid / 1000000).toFixed(2).replace(/\.?0+$/, "")}tr` : `${Math.round(catData.paid / 1000)}k`)}
+                      </span>
+                    )}
+                    {catData.paid > 0 && catData.planned > 0 && " • "}
+                    {catData.planned > 0 && (
+                      <span className="text-amber-700 font-semibold">
+                        Dự {(catData.planned / 1000000 >= 1 ? `${(catData.planned / 1000000).toFixed(2).replace(/\.?0+$/, "")}tr` : `${Math.round(catData.planned / 1000)}k`)}
+                      </span>
+                    )}
+                  </div>
+                )}
               </button>
             );
           })}
@@ -420,13 +600,14 @@ export default function ExpensesSection({
 
       {/* Expenses Table */}
       <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-xs">
-        <table className="w-full min-w-[760px] text-left text-xs">
+        <table className="w-full min-w-[820px] text-left text-xs">
           <thead className="bg-slate-50 text-[11px] uppercase font-bold text-slate-500 border-b border-slate-100">
             <tr>
-              <th className="px-4 py-3 whitespace-nowrap">Thời gian chi</th>
+              <th className="px-4 py-3 whitespace-nowrap">Ngày / Dự kiến</th>
+              <th className="px-4 py-3 whitespace-nowrap">Trạng thái</th>
               <th className="px-4 py-3">Khoản chi &amp; Hạng mục</th>
-              <th className="px-4 py-3 whitespace-nowrap">Người thực hiện</th>
-              <th className="px-4 py-3 text-right whitespace-nowrap">Số tiền chi</th>
+              <th className="px-4 py-3 whitespace-nowrap">Phụ trách</th>
+              <th className="px-4 py-3 text-right whitespace-nowrap">Số tiền</th>
               <th className="px-4 py-3 text-center whitespace-nowrap">Hóa đơn / Bill</th>
               <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
             </tr>
@@ -434,14 +615,14 @@ export default function ExpensesSection({
           <tbody className="divide-y divide-slate-100">
             {loading && expenses.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-12 text-center text-slate-400">
+                <td colSpan={7} className="py-12 text-center text-slate-400">
                   <Loader2 className="mx-auto h-6 w-6 animate-spin text-ueh mb-2" />
                   <span>Đang tải sổ chi tiêu...</span>
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-12 text-center text-slate-500">
+                <td colSpan={7} className="py-12 text-center text-slate-500">
                   <div className="flex flex-col items-center gap-2">
                     <Wallet className="h-9 w-9 text-slate-300" />
                     <div className="text-sm font-bold text-slate-700">
@@ -452,37 +633,46 @@ export default function ExpensesSection({
                     <p className="text-xs text-slate-400 max-w-sm">
                       Ghi lại các khoản chi mua áo đồng phục, đặt tiệc gặp mặt, in ấn... kèm hóa đơn để theo dõi tồn quỹ minh bạch.
                     </p>
-                    {expenses.length === 0 && (
-                      <div className="flex flex-wrap justify-center gap-2 mt-2">
-                        <button
-                          type="button"
-                          onClick={() => openCreateModal("uniform")}
-                          className="rounded-xl bg-orange-50 border border-orange-200 px-3 py-1.5 text-xs font-bold text-ueh-orange hover:bg-orange-100 cursor-pointer"
-                        >
-                          + Chi mua áo đồng phục
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openCreateModal("party")}
-                          className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
-                        >
-                          + Chi ăn uống / tiệc gặp mặt
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </td>
               </tr>
             ) : (
               filtered.map((item) => {
                 const cat = getExpenseCategoryMeta(item.category);
+                const planned = isPlannedExpense(item);
                 return (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                  <tr
+                    key={item.id}
+                    className={`transition-colors ${
+                      planned ? "bg-amber-50/35 hover:bg-amber-50/65" : "hover:bg-slate-50/70"
+                    }`}
+                  >
                     <td className="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
-                        <Calendar size={12} className="text-slate-400 shrink-0" />
+                        <Calendar
+                          size={12}
+                          className={planned ? "text-amber-500 shrink-0" : "text-slate-400 shrink-0"}
+                        />
                         <span>{formatExpenseDateTime(item.spentAt)}</span>
                       </div>
+                    </td>
+
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {planned ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleExpenseStatus(item)}
+                          disabled={busyId === item.id}
+                          title="Bấm để đánh dấu đã chi thực tế"
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 border border-amber-300 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-900 hover:bg-emerald-100 hover:text-emerald-800 hover:border-emerald-300 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <ClipboardList size={11} /> Dự chi
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                          <CheckCircle2 size={11} /> Đã chi
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3">
@@ -509,8 +699,13 @@ export default function ExpensesSection({
                     </td>
 
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <span className="font-black text-rose-600 text-xs sm:text-sm">
-                        -{Number(item.amount || 0).toLocaleString("vi-VN")}đ
+                      <span
+                        className={`font-black text-xs sm:text-sm ${
+                          planned ? "text-amber-700" : "text-rose-600"
+                        }`}
+                      >
+                        {planned ? "~" : "-"}
+                        {Number(item.amount || 0).toLocaleString("vi-VN")}đ
                       </span>
                     </td>
 
@@ -548,12 +743,25 @@ export default function ExpensesSection({
                           )}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-slate-400 italic">Chưa đính kèm</span>
+                        <span className="text-[11px] text-slate-400 italic">
+                          {planned ? "Chưa phát sinh" : "Chưa đính kèm"}
+                        </span>
                       )}
                     </td>
 
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {planned && (
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleExpenseStatus(item)}
+                            disabled={busyId === item.id}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-1 text-[10.5px] font-bold text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Xác nhận khoản này đã chi thực tế"
+                          >
+                            <CheckCircle2 size={12} /> Đã chi
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(item)}
@@ -578,6 +786,19 @@ export default function ExpensesSection({
               })
             )}
           </tbody>
+          {filtered.length > 0 && (
+            <tfoot className="bg-slate-50 border-t border-slate-200/80">
+              <tr>
+                <td colSpan={4} className="px-4 py-3 text-xs font-bold text-slate-600">
+                  Tổng cộng ({filtered.length} khoản đang hiển thị)
+                </td>
+                <td className="px-4 py-3 text-right text-sm font-black text-ueh whitespace-nowrap">
+                  -{filteredSubtotal.toLocaleString("vi-VN")}đ
+                </td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
@@ -615,6 +836,37 @@ export default function ExpensesSection({
             </div>
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+              {/* Trạng thái: Đã chi thực tế hay Dự chi */}
+              <div>
+                <span className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                  Trạng thái khoản chi *
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpenseStatus("paid")}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition-all cursor-pointer ${
+                      expenseStatus === "paid"
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <CheckCircle2 size={14} /> Đã chi thực tế
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpenseStatus("planned")}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition-all cursor-pointer ${
+                      expenseStatus === "planned"
+                        ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    <ClipboardList size={14} /> Khoản dự chi (chưa chi)
+                  </button>
+                </div>
+              </div>
+
               {/* Hạng mục chi */}
               <div>
                 <span className="block text-xs font-bold uppercase text-slate-700 mb-1.5">

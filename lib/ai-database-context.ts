@@ -12,6 +12,7 @@ import {
   EXPENSES_STORAGE_PATH,
   formatExpenseDateTime,
   getExpenseCategoryMeta,
+  isPlannedExpense,
   type ExpenseItem,
 } from "@/lib/expenses";
 
@@ -52,8 +53,10 @@ export interface DatabaseSummary {
   totalGuestsCount: number;
   totalCollectedAmount: number;
   totalSpentAmount: number;
+  totalPlannedAmount: number;
   fundBalance: number;
   expenseSummaries: string[];
+  plannedExpenseSummaries: string[];
   attendingNames: string[];
   confirmedNames: string[];
   pendingNames: string[];
@@ -203,12 +206,21 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
       : DEFAULT_COMMITTEE_MEMBERS;
   const guestbookEntries = Array.isArray(cloudGuestbook) ? cloudGuestbook : [];
   const expenseItems = Array.isArray(cloudExpenses) ? cloudExpenses : [];
-  const totalSpentAmount = expenseItems.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  const expenseSummaries = expenseItems.map(
+  const paidExpenses = expenseItems.filter((e) => !isPlannedExpense(e));
+  const plannedExpenses = expenseItems.filter((e) => isPlannedExpense(e));
+  const totalSpentAmount = paidExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalPlannedAmount = plannedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const expenseSummaries = paidExpenses.map(
     (e) =>
-      `• [${getExpenseCategoryMeta(e.category).shortLabel}] ${e.title}: -${Number(e.amount || 0).toLocaleString("vi-VN")}đ | Người chi: ${e.spentBy} | Lúc: ${formatExpenseDateTime(e.spentAt)}${
+      `• [Đã chi • ${getExpenseCategoryMeta(e.category).shortLabel}] ${e.title}: -${Number(e.amount || 0).toLocaleString("vi-VN")}đ | Người chi: ${e.spentBy} | Lúc: ${formatExpenseDateTime(e.spentAt)}${
         e.note ? ` | Ghi chú: ${e.note}` : ""
       }${e.billUrls?.length ? ` | Có ${e.billUrls.length} bill chứng từ` : ""}`
+  );
+  const plannedExpenseSummaries = plannedExpenses.map(
+    (e) =>
+      `• [Dự chi • ${getExpenseCategoryMeta(e.category).shortLabel}] ${e.title}: -${Number(e.amount || 0).toLocaleString("vi-VN")}đ | Dự kiến: ${formatExpenseDateTime(e.spentAt)}${
+        e.note ? ` | Ghi chú: ${e.note}` : ""
+      }`
   );
 
   // 2. Tổng hợp số liệu từ danh sách đăng ký 15 năm (nguồn chuẩn nhất cho việc tham gia & chuyển khoản)
@@ -230,11 +242,15 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
 
   const formatGuestTag = (guests?: number) =>
     guests && guests > 0 ? ` • +${guests} người thân` : "";
+  const formatExtraShirtTag = (extraShirts?: RegistrationItem["extraShirts"]) =>
+    Array.isArray(extraShirts) && extraShirts.length > 0
+      ? ` + ${extraShirts.map((x) => `${x.quantity} áo ${x.size}`).join(", ")}`
+      : "";
 
   const confirmedNames = confirmedRegs.map((r) =>
     r.registrationType === "attending_free"
-      ? `${r.fullName} (${r.className} - Áo ${r.shirtSize}${formatGuestTag(r.guestsCount)} - Miễn phí họp lớp 0đ)`
-      : `${r.fullName} (${r.className} - Áo ${r.shirtSize}${formatGuestTag(r.guestsCount)} - Đã đóng ${(
+      ? `${r.fullName} (${r.className} - Áo ${r.shirtSize}${formatExtraShirtTag(r.extraShirts)}${formatGuestTag(r.guestsCount)} - Miễn phí họp lớp 0đ)`
+      : `${r.fullName} (${r.className} - Áo ${r.shirtSize}${formatExtraShirtTag(r.extraShirts)}${formatGuestTag(r.guestsCount)} - Đã đóng ${(
           Number(r.paidAmount) ||
           (r.registrationType === "shirt_only" ? bankInfo.shirtOnlyAmount || 250000 : bankInfo.amount)
         ).toLocaleString("vi-VN")}đ)`
@@ -249,16 +265,30 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
       : `${r.fullName} (${r.className}${formatGuestTag(r.guestsCount)}${r.status === "confirmed" ? " - Đã CK ✓" : " - Chờ CK"})`
   );
 
-  // Thống kê size áo
+  // Thống kê size áo (bao gồm cả áo đặt thêm cho nhóm bạn nếu có)
   const shirtCounts: Record<string, number> = {};
+  let totalShirtsOrdered = 0;
   for (const r of registrations) {
     const sz = r.shirtSize || "L (Nam)";
     shirtCounts[sz] = (shirtCounts[sz] || 0) + 1;
+    totalShirtsOrdered += 1;
+    if (Array.isArray(r.extraShirts)) {
+      for (const extra of r.extraShirts) {
+        const exSz = String(extra.size || "").trim();
+        const qty = Math.max(0, Math.floor(Number(extra.quantity) || 0));
+        if (exSz && qty > 0) {
+          shirtCounts[exSz] = (shirtCounts[exSz] || 0) + qty;
+          totalShirtsOrdered += qty;
+        }
+      }
+    }
   }
   const shirtSizeSummary =
-    Object.entries(shirtCounts)
-      .map(([sz, cnt]) => `${sz}: ${cnt}`)
-      .join(", ") || "Chưa có dữ liệu";
+    totalShirtsOrdered > 0
+      ? `Tổng ${totalShirtsOrdered} áo (${Object.entries(shirtCounts)
+          .map(([sz, cnt]) => `${sz}: ${cnt}`)
+          .join(", ")})`
+      : "Chưa có dữ liệu";
 
   // 3. Tổng hợp số liệu thống kê danh bạ cựu sinh viên (profiles)
   const hcmMembers: string[] = [];
@@ -626,11 +656,14 @@ ${bankInfo.phoneReceive ? `- SĐT hỗ trợ đối soát: ${bankInfo.phoneRecei
     Danh sách chờ CK: ${pendingNames.join("; ") || "Không có"}.
 - Thống kê size áo đã đăng ký: ${shirtSizeSummary}.
 - Đặt nước trước tại Quán Cafe LIFE (Cơ sở B): ${drinkSummaryText}.
-- BÁO CÁO CHI TIÊU & TỒN QUỸ HỌP LỚP (MINH BẠCH):
-  + Tổng Thu: +${totalCollectedAmount.toLocaleString("vi-VN")} VNĐ
-  + Tổng Chi (${expenseItems.length} khoản): -${totalSpentAmount.toLocaleString("vi-VN")} VNĐ
-  + Tồn Quỹ Hiện Tại: ${(totalCollectedAmount - totalSpentAmount).toLocaleString("vi-VN")} VNĐ
-  ${expenseSummaries.length > 0 ? `Chi tiết các khoản chi:\n${expenseSummaries.join("\n")}` : "Chưa có khoản chi nào được ghi nhận."}
+- BÁO CÁO CHI TIÊU, DỰ CHI & TỒN QUỸ HỌP LỚP (MINH BẠCH):
+  + Tổng Thu Thực Tế: +${totalCollectedAmount.toLocaleString("vi-VN")} VNĐ
+  + Đã Chi Thực Tế (${paidExpenses.length} khoản): -${totalSpentAmount.toLocaleString("vi-VN")} VNĐ
+  + Tồn Quỹ Hiện Tại (tiền mặt còn trong quỹ): ${(totalCollectedAmount - totalSpentAmount).toLocaleString("vi-VN")} VNĐ
+  + Dự Chi Ngày 12/12 (${plannedExpenses.length} khoản): -${totalPlannedAmount.toLocaleString("vi-VN")} VNĐ
+  + Dự Kiến Còn Lại Sau Sự Kiện (nếu chưa thu thêm chờ CK): ${(totalCollectedAmount - totalSpentAmount - totalPlannedAmount).toLocaleString("vi-VN")} VNĐ
+  ${expenseSummaries.length > 0 ? `Chi tiết các khoản ĐÃ CHI:\n${expenseSummaries.join("\n")}` : "Chưa có khoản đã chi nào."}
+  ${plannedExpenseSummaries.length > 0 ? `Chi tiết các khoản DỰ CHI:\n${plannedExpenseSummaries.join("\n")}` : ""}
 
 4. TÌNH TRẠNG HÔN NHÂN & HỘI ĐỘC THÂN VUI TÍNH (REALTIME TỪ DATABASE):
 - Tổng số thành viên ĐANG ĐỘC THÂN (${singleMembers.length} bạn): ${singleMembers.join("; ") || "Hiện chưa có thành viên nào cập nhật trạng thái độc thân trong danh bạ"}.
@@ -669,8 +702,10 @@ ${matchedMembers.length > 0 ? `10. THÔNG TIN THÀNH VIÊN KHỚP TRỰC TIẾP 
     totalGuestsCount,
     totalCollectedAmount,
     totalSpentAmount,
+    totalPlannedAmount,
     fundBalance: totalCollectedAmount - totalSpentAmount,
     expenseSummaries,
+    plannedExpenseSummaries,
     attendingNames,
     confirmedNames,
     pendingNames,

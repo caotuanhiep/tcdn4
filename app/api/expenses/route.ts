@@ -7,6 +7,7 @@ import {
   EXPENSE_CATEGORIES,
   type ExpenseCategory,
   type ExpenseItem,
+  type ExpenseStatus,
 } from "@/lib/expenses";
 
 const VALID_CATEGORIES = new Set<string>(EXPENSE_CATEGORIES.map((c) => c.id));
@@ -14,6 +15,10 @@ const VALID_CATEGORIES = new Set<string>(EXPENSE_CATEGORIES.map((c) => c.id));
 function normalizeCategory(raw: unknown): ExpenseCategory {
   const s = String(raw || "other").trim();
   return (VALID_CATEGORIES.has(s) ? s : "other") as ExpenseCategory;
+}
+
+function normalizeStatus(raw: unknown): ExpenseStatus {
+  return raw === "planned" ? "planned" : "paid";
 }
 
 function normalizeBillUrls(raw: unknown): string[] {
@@ -124,6 +129,7 @@ export async function POST(req: NextRequest) {
       id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title,
       category: normalizeCategory(body?.category),
+      status: normalizeStatus(body?.status),
       amount,
       spentAt,
       spentBy,
@@ -198,6 +204,10 @@ export async function PUT(req: NextRequest) {
       ...current[idx],
       title,
       category: normalizeCategory(body?.category),
+      status:
+        body?.status !== undefined
+          ? normalizeStatus(body.status)
+          : current[idx].status || "paid",
       amount,
       spentAt: String(body?.spentAt || current[idx].spentAt).trim(),
       spentBy,
@@ -227,6 +237,65 @@ export async function PUT(req: NextRequest) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Lỗi cập nhật khoản chi" },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
+}
+
+// PATCH /api/expenses - Chuyển nhanh trạng thái Dự chi <-> Đã chi thực tế
+export async function PATCH(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { success: false, error: auth.error },
+      { status: auth.status, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const id = String(body?.id || "").trim();
+    if (!id) {
+      return NextResponse.json(
+        { success: false, error: "Thiếu ID khoản chi" },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const nextStatus = normalizeStatus(body?.status);
+    const supabase = getServerSupabase(req);
+    const current = await loadExpensesCloud(supabase);
+    const idx = current.findIndex((item) => item.id === id);
+    if (idx < 0) {
+      return NextResponse.json(
+        { success: false, error: "Không tìm thấy khoản chi" },
+        { status: 404, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const updatedItem: ExpenseItem = {
+      ...current[idx],
+      status: nextStatus,
+      updatedAt: new Date().toISOString(),
+    };
+    const next = [...current];
+    next[idx] = updatedItem;
+
+    const saved = await saveExpensesCloud(next, supabase);
+    if (!saved.ok) {
+      return NextResponse.json(
+        { success: false, error: `Không cập nhật được trạng thái: ${saved.error}` },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    return NextResponse.json(
+      { success: true, expense: updatedItem, expenses: next },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Lỗi cập nhật trạng thái khoản chi" },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }

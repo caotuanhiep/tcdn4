@@ -13,6 +13,7 @@ import {
   formatShortDate,
   loadManifestRegistrations,
   loadMergedRegistrations,
+  normalizeExtraShirts,
   removeRegistrationFromManifest,
   saveManifestRegistrations,
 } from "@/lib/alumni-server";
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
       className,
       phone,
       shirtSize,
+      extraShirts,
       address,
       avatarUrl,
       guestsCount,
@@ -130,6 +132,10 @@ export async function POST(req: NextRequest) {
       className: (className || existingReg?.className || "TC10") as "TC10" | "TC11" | "TC12",
       phone: String(phone).trim(),
       shirtSize: shirtSize || existingReg?.shirtSize || "L (Nam)",
+      extraShirts:
+        extraShirts !== undefined
+          ? normalizeExtraShirts(extraShirts)
+          : normalizeExtraShirts(existingReg?.extraShirts),
       address: address ? String(address).trim() : existingReg?.address || "TP. Hồ Chí Minh",
       avatarUrl: avatarUrl || existingReg?.avatarUrl || undefined,
       guestsCount:
@@ -209,7 +215,7 @@ export async function PUT(req: NextRequest) {
 
     const supabase = getServerSupabase(req);
     const body = await req.json();
-    const { id, status, paidAmount, paymentRef, note, shirtSize, address, guestsCount, drinkOrder, drinkNote } = body;
+    const { id, status, paidAmount, paymentRef, note, shirtSize, extraShirts, address, guestsCount, drinkOrder, drinkNote } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -239,6 +245,10 @@ export async function PUT(req: NextRequest) {
           : target.paidAmount,
       paymentRef: paymentRef || target.paymentRef,
       shirtSize: shirtSize || target.shirtSize,
+      extraShirts:
+        extraShirts !== undefined
+          ? normalizeExtraShirts(extraShirts)
+          : normalizeExtraShirts(target.extraShirts),
       address: address !== undefined ? address : target.address,
       guestsCount:
         typeof guestsCount === "number" && Number.isFinite(guestsCount)

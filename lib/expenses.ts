@@ -5,10 +5,13 @@ export type ExpenseCategory =
   | "shipping"
   | "other";
 
+export type ExpenseStatus = "paid" | "planned";
+
 export interface ExpenseItem {
   id: string;
   title: string;
   category: ExpenseCategory;
+  status?: ExpenseStatus; // "paid" (mặc định nếu trống) = Đã chi thực tế; "planned" = Dự chi
   amount: number;
   spentAt: string; // YYYY-MM-DDTHH:mm hoặc YYYY-MM-DD
   spentBy: string;
@@ -17,6 +20,10 @@ export interface ExpenseItem {
   createdAt: string;
   createdBy?: string;
   updatedAt?: string;
+}
+
+export function isPlannedExpense(item?: Pick<ExpenseItem, "status"> | null): boolean {
+  return item?.status === "planned";
 }
 
 export const EXPENSES_STORAGE_PATH = "settings/expenses.json";

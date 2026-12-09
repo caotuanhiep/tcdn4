@@ -31,12 +31,19 @@ export const NO_CACHE_HEADERS = {
   Expires: "0",
 };
 
+export interface ExtraShirtItem {
+  size: string;
+  quantity: number;
+  note?: string;
+}
+
 export interface RegistrationItem {
   id: string;
   fullName: string;
   className: "TC10" | "TC11" | "TC12";
   phone: string;
   shirtSize: string;
+  extraShirts?: ExtraShirtItem[];
   address: string;
   avatarUrl?: string;
   guestsCount?: number;
@@ -49,6 +56,27 @@ export interface RegistrationItem {
   note?: string;
   drinkOrder?: string;
   drinkNote?: string;
+}
+
+export function normalizeExtraShirts(raw: unknown): ExtraShirtItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: ExtraShirtItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const size = String((entry as any).size || "").trim();
+    const quantity = Math.max(0, Math.floor(Number((entry as any).quantity) || 0));
+    if (!size || quantity <= 0) continue;
+    const note = String((entry as any).note || "").trim();
+    cleaned.push(note ? { size, quantity, note } : { size, quantity });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function getRegistrationShirtCount(reg?: Pick<RegistrationItem, "extraShirts"> | null): number {
+  const extraCount = Array.isArray(reg?.extraShirts)
+    ? reg!.extraShirts.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.quantity) || 0)), 0)
+    : 0;
+  return 1 + extraCount;
 }
 
 export interface AlumniStats {
@@ -328,6 +356,7 @@ export async function loadMergedRegistrations(
       className: ((p.class_name || matchedManifest?.className || "TC10") as "TC10" | "TC11" | "TC12"),
       phone: (p.phone || matchedManifest?.phone || "").trim(),
       shirtSize: (p.shirt_size || matchedManifest?.shirtSize || "L (Nam)").trim(),
+      extraShirts: normalizeExtraShirts(matchedManifest?.extraShirts),
       address: resolvedAddress,
       avatarUrl: p.avatar_url || matchedManifest?.avatarUrl || undefined,
       guestsCount:
@@ -445,6 +474,7 @@ export async function syncProfileToRegistrations(
       className: ((profile.class_name || existing?.className || "TC10") as "TC10" | "TC11" | "TC12"),
       phone: (profile.phone || existing?.phone || "").trim(),
       shirtSize: (profile.shirt_size || existing?.shirtSize || "L (Nam)").trim(),
+      extraShirts: normalizeExtraShirts(existing?.extraShirts),
       address:
         (profile.delivery_address || "").trim() ||
         existing?.address ||

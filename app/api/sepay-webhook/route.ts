@@ -490,20 +490,44 @@ export async function POST(request: Request) {
             (targetPhoneClean.length >= 9 && regPhoneClean === targetPhoneClean);
 
           if (isSamePerson) {
+            const alreadyRecordedTx =
+              Boolean(txRef) &&
+              (reg.paymentRef === txRef ||
+                (reg.paymentRef || "").includes(txRef) ||
+                (reg.note || "").includes(txRef));
+            const prevPaid = Number(reg.paidAmount) || 0;
+            const isAdditionalTransfer =
+              reg.status === "confirmed" &&
+              prevPaid > 0 &&
+              amountNum > 0 &&
+              !alreadyRecordedTx;
+            const resolvedPaidAmount = isAdditionalTransfer
+              ? prevPaid + amountNum
+              : amountNum > 0
+              ? amountNum
+              : prevPaid ||
+                (matchedRegType === "shirt_only"
+                  ? bankConfig.shirtOnlyAmount || 250000
+                  : bankConfig.amount || 1000000);
+            const resolvedPaymentRef =
+              isAdditionalTransfer && reg.paymentRef && txRef
+                ? `${reg.paymentRef} + ${txRef}`
+                : txRef || reg.paymentRef;
+
             return {
               ...reg,
-              registrationType: matchedRegType,
+              registrationType:
+                isAdditionalTransfer && resolvedPaidAmount >= (bankConfig.amount || 1000000)
+                  ? "attending"
+                  : matchedRegType,
               status: "confirmed" as const,
-              paidAmount:
-                amountNum > 0
-                  ? amountNum
-                  : reg.paidAmount ||
-                    (matchedRegType === "shirt_only"
-                      ? bankConfig.shirtOnlyAmount || 250000
-                      : bankConfig.amount || 1000000),
-              paymentRef: txRef,
+              paidAmount: resolvedPaidAmount,
+              paymentRef: resolvedPaymentRef,
               confirmedAt: new Date().toISOString(),
-              note: (reg.note ? reg.note + " | " : "") + `SePay tự động khớp (${bestReason}): ${txRef}`,
+              note: alreadyRecordedTx
+                ? reg.note
+                : (reg.note ? reg.note + " | " : "") +
+                  `SePay tự động khớp (${bestReason}${isAdditionalTransfer ? `, cộng dồn +${amountNum.toLocaleString("vi-VN")}đ` : ""}): ${txRef}`,
             };
           }
           return reg;

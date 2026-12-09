@@ -666,7 +666,19 @@ export default function EventSection() {
                       </td>
 
                       <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap">
-                        {reg.shirtSize}
+                        <div className="inline-flex items-center gap-1.5">
+                          <span>{reg.shirtSize}</span>
+                          {Array.isArray(reg.extraShirts) &&
+                            reg.extraShirts.map((ex, exIdx) => (
+                              <span
+                                key={`${ex.size}-${exIdx}`}
+                                title={ex.note || "Đặt thêm áo cho nhóm bạn"}
+                                className="rounded-md bg-orange-50 border border-orange-200 px-1.5 py-0.5 text-[10px] font-bold text-ueh-orange"
+                              >
+                                +{ex.quantity} {ex.size}
+                              </span>
+                            ))}
+                        </div>
                       </td>
 
                       <td className="py-2.5 px-3 text-slate-500 max-w-[200px] truncate" title={reg.address}>
