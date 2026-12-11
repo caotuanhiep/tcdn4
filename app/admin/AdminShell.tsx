@@ -16,13 +16,13 @@ import StagePanel from "./StagePanel";
 type Tab = "stage" | "registrations" | "users" | "zalobot" | "payment" | "committee" | "images";
 
 const TABS = [
-  { id: "stage" as Tab, label: "Sân khấu & Trình chiếu", icon: Clapperboard },
-  { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", icon: CalendarCheck },
-  { id: "users" as Tab, label: "Danh bạ cựu sinh viên", icon: Users },
-  { id: "zalobot" as Tab, label: "Đấu nối Bot Zalo", icon: Bot },
-  { id: "payment" as Tab, label: "Cấu hình Ngân hàng & QR", icon: CreditCard },
-  { id: "committee" as Tab, label: "Ban Liên Lạc", icon: HeartHandshake },
-  { id: "images" as Tab, label: "Quản lý hình ảnh", icon: ImageIcon },
+  { id: "stage" as Tab, label: "Sân khấu & Trình chiếu", shortLabel: "Sân khấu", icon: Clapperboard },
+  { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", shortLabel: "Đăng ký & Quỹ", icon: CalendarCheck },
+  { id: "users" as Tab, label: "Danh bạ cựu sinh viên", shortLabel: "Danh bạ", icon: Users },
+  { id: "zalobot" as Tab, label: "Đấu nối Bot Zalo", shortLabel: "Bot Zalo", icon: Bot },
+  { id: "payment" as Tab, label: "Cấu hình Ngân hàng & QR", shortLabel: "Ngân hàng & QR", icon: CreditCard },
+  { id: "committee" as Tab, label: "Ban Liên Lạc", shortLabel: "Ban Liên Lạc", icon: HeartHandshake },
+  { id: "images" as Tab, label: "Quản lý hình ảnh", shortLabel: "Hình ảnh", icon: ImageIcon },
 ];
 
 export default function AdminShell() {
@@ -57,11 +57,11 @@ export default function AdminShell() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-3.5 sm:px-5 py-6 md:py-8 md:flex-row w-full overflow-x-hidden md:overflow-x-visible">
-      {/* Sidebar / Mobile Tabs */}
-      <aside className="w-full md:w-60 md:shrink-0">
+    <div className="mx-auto flex max-w-[1440px] flex-col gap-5 px-3.5 sm:px-5 pt-5 pb-24 md:py-8 md:flex-row w-full overflow-x-hidden md:overflow-x-visible">
+      {/* Sidebar (Desktop) / Full Visible Grid Tabs (Mobile) */}
+      <aside className="w-full min-w-0 md:w-60 md:shrink-0">
         <div className="rounded-3xl border border-slate-200/80 bg-white p-3.5 sm:p-4 shadow-sm md:sticky md:top-24">
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-100">
+          <div className="flex items-center justify-between pb-3 mb-2.5 border-b border-slate-100">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Trang Quản Trị</p>
               <h2 className="text-base font-black text-ueh">TCDN4 Admin Hub</h2>
@@ -75,19 +75,24 @@ export default function AdminShell() {
             </Link>
           </div>
 
-          <nav className="flex gap-2 overflow-x-auto pb-1.5 scrollbar-none -mx-1 px-1 md:mx-0 md:px-0 md:pb-0 md:flex-col md:overflow-visible">
-            {TABS.map(({ id, label, icon: Icon }) => (
+          <nav
+            aria-label="Menu quản trị"
+            className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:flex md:flex-col md:gap-1.5"
+          >
+            {TABS.map(({ id, label, shortLabel, icon: Icon }) => (
               <button
                 key={id}
+                type="button"
                 onClick={() => handleSelectTab(id)}
-                className={`flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-bold transition-all whitespace-nowrap md:w-full md:shrink ${
+                className={`flex min-w-0 items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition-all md:w-full ${
                   tab === id
                     ? "bg-ueh text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-50 bg-slate-50/70 md:bg-transparent"
+                    : "text-slate-600 hover:bg-slate-50 bg-slate-50/80 md:bg-transparent border border-slate-100 md:border-transparent"
                 }`}
               >
-                <Icon size={16} className={tab === id ? "text-ueh-gold" : "text-slate-400"} />
-                <span>{label}</span>
+                <Icon size={15} className={`shrink-0 ${tab === id ? "text-ueh-gold" : "text-slate-400"}`} />
+                <span className="truncate md:hidden">{shortLabel}</span>
+                <span className="hidden md:inline truncate">{label}</span>
               </button>
             ))}
           </nav>

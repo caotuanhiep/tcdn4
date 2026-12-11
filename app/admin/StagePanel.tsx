@@ -7,6 +7,8 @@ import {
   Cake,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clapperboard,
   Dices,
   Film,
@@ -81,8 +83,14 @@ export default function StagePanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [editingSection, setEditingSection] = useState<StageSectionId>("gala_journey_video");
+  const [editingSection, setEditingSection] = useState<StageSectionId | null>(null);
+  const [audioExpanded, setAudioExpanded] = useState(false);
   const autoHydratedRef = useRef(false);
+
+  const toggleEditingSection = useCallback((secId: StageSectionId) => {
+    setAudioExpanded(false);
+    setEditingSection((prev) => (prev === secId ? null : secId));
+  }, []);
 
   // Fullscreen Stage Presenter state
   const [presenterOpen, setPresenterOpen] = useState(false);
@@ -152,9 +160,19 @@ export default function StagePanel() {
   const handleSave = async () => {
     setSaving(true);
     try {
+      const cleanedPrompts = (config.randomSpotlight.introPrompts || [])
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const payloadConfig: StageConfig = {
+        ...config,
+        randomSpotlight: {
+          ...config.randomSpotlight,
+          introPrompts: cleanedPrompts,
+        },
+      };
       const res = await authFetch("/api/admin/stage", {
         method: "PUT",
-        body: JSON.stringify({ config }),
+        body: JSON.stringify({ config: payloadConfig }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
@@ -489,9 +507,10 @@ export default function StagePanel() {
     []
   );
 
-  const activeMeta =
-    STAGE_SECTIONS.find((s) => s.id === editingSection) || STAGE_SECTIONS[0];
-  const activeAudio = config.audio[editingSection];
+  const activeMeta = editingSection
+    ? STAGE_SECTIONS.find((s) => s.id === editingSection) || STAGE_SECTIONS[0]
+    : null;
+  const activeAudio = editingSection ? config.audio[editingSection] : null;
 
   const renderSectionCopyEditor = (opts: {
     title: string;
@@ -550,292 +569,106 @@ export default function StagePanel() {
     );
   }
 
-  return (
-    <div className="space-y-5">
-      {/* CLEAN PROFESSIONAL HEADER */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-2xs">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-              <Lock size={11} /> Kín · Chỉ Admin
-            </span>
-            {dirty && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">
-                Có thay đổi chưa lưu
-              </span>
-            )}
-          </div>
-          <h1 className="mt-1.5 flex items-center gap-2 text-lg font-black tracking-tight text-slate-900 sm:text-xl">
-            <Clapperboard size={20} className="text-ueh" />
-            Điều Khiển Sân Khấu & Trình Chiếu
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Quản lý tập trung slide, danh sách vinh danh, câu dẫn MC, video và nhạc nền (Mục 1 – 8). Bấm nút <strong>Trình chiếu</strong> ở từng mục để bật toàn màn hình kèm nhạc tương ứng.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={saving}
-          onClick={() => void handleSave()}
-          className="inline-flex items-center gap-2 rounded-xl bg-ueh px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-ueh-light disabled:opacity-60"
-        >
-          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-          <span>{saving ? "Đang lưu..." : "Lưu cấu hình"}</span>
-        </button>
-      </div>
-
-      {/* ZONE 1: CLEAN BROADCAST CUE SHEET (LOW COLOR, FAST OPERATION) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h2 className="text-sm font-black uppercase tracking-wider text-slate-800">
-              Kịch bản bấm nhanh (Run-of-Show)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Phím tắt khi chiếu: <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">F</kbd> Fullscreen · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">M</kbd> Tắt tiếng · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> Thoát
-            </p>
-          </div>
-        </div>
-
-        {/* Venue 1: Giảng đường */}
-        <div className="mb-4">
-          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Địa điểm 1 · Giảng đường UEH (Chiếu video YouTube mở màn)
-          </p>
-          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-            {lectureSections.map((sec) => {
-              const Icon = SECTION_ICONS[sec.id];
-              const st = getSectionStatus(sec.id);
-              const isEditing = editingSection === sec.id;
-              return (
-                <div
-                  key={sec.id}
-                  className={`flex flex-col justify-between gap-3 px-4 py-3 transition sm:flex-row sm:items-center ${
-                    isEditing ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
-                      {sec.code}
-                    </span>
-                    <Icon size={17} className="shrink-0 text-ueh" />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
-                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200">
-                          Video YouTube
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                        <span>{st.summary}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingSection(sec.id)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                        isEditing
-                          ? "border-ueh bg-white text-ueh"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      Cấu hình
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => launchStage(sec.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh-light"
-                    >
-                      <Play size={12} className="fill-white" />
-                      <span>Bật tại Giảng đường</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Venue 2: Nhà hàng */}
-        <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Địa điểm 2 · Nhà hàng Ẩm Thực Quê Nhà (TV chạy nền Mục 2 &amp; xen kẽ giao lưu Mục 3 – 10)
-            </p>
+  // Nội dung cấu hình chi tiết của slide đang được mở toggle (mặc định đóng tất cả)
+  const expandedEditorPanel =
+    editingSection && activeMeta && activeAudio ? (
+      <div className="border-t border-slate-200 bg-slate-50/55 p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 pb-3">
+          <p className="text-xs text-slate-600">{activeMeta.description}</p>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => launchStage("lecture_polaroid")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-ueh-orange px-3 py-1 text-[11px] font-black text-white shadow-2xs transition hover:brightness-105 cursor-pointer"
+              onClick={() => launchStage(editingSection)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-ueh bg-white px-3 py-1.5 text-xs font-bold text-ueh hover:bg-slate-50"
             >
-              <Play size={11} className="fill-white" />
-              <span>Bật TV Nhà hàng (Chạy nền Dòng Ký Ức)</span>
+              <Play size={12} />
+              <span>Xem thử mục này</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingSection(null)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
+            >
+              <ChevronUp size={13} />
+              <span>Thu gọn</span>
             </button>
           </div>
-          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
-            {restaurantSections.map((sec) => {
-              const Icon = SECTION_ICONS[sec.id];
-              const st = getSectionStatus(sec.id);
-              const isEditing = editingSection === sec.id;
-              const isDefaultBackdrop = sec.id === "lecture_polaroid";
-              return (
-                <div
-                  key={sec.id}
-                  className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition sm:flex-row sm:items-center ${
-                    isEditing
-                      ? "bg-slate-50"
-                      : isDefaultBackdrop
-                      ? "bg-amber-50/45 hover:bg-amber-50/70"
-                      : "bg-white hover:bg-slate-50/60"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
-                        isEditing
-                          ? "bg-ueh text-white"
-                          : isDefaultBackdrop
-                          ? "bg-ueh-orange text-white"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {sec.code}
-                    </span>
-                    <Icon
-                      size={16}
-                      className={`shrink-0 ${isDefaultBackdrop ? "text-ueh-orange" : "text-slate-400"}`}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
-                        {isDefaultBackdrop ? (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
-                            Mặc định chạy nền TV
-                          </span>
-                        ) : sec.optional ? (
-                          <span className="rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 ring-1 ring-fuchsia-200">
-                            Tùy chọn • Bật khi cần
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                            Xen kẽ giao lưu
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                        <span>{st.summary}</span>
-                        <span>·</span>
-                        <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
-                          {st.hasMusic ? "Có nhạc" : "Chưa nhạc"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setEditingSection(sec.id)}
-                      className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                        isEditing
-                          ? "border-ueh bg-white text-ueh"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      Cấu hình
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => launchStage(sec.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh"
-                    >
-                      <Play size={12} className="fill-white" />
-                      <span>Trình chiếu</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </div>
-      </div>
 
-      {/* ZONE 2: FOCUSED SECTION EDITOR */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
-              {activeMeta.code}
-            </span>
-            <div>
-              <h2 className="text-base font-black text-slate-900">{activeMeta.label}</h2>
-              <p className="text-xs text-slate-500">{activeMeta.description}</p>
-            </div>
-          </div>
-
+        {/* SECTION AUDIO BAR (Mặc định thu gọn, bấm để mở cài đặt nhạc nền) */}
+        <div className="mb-5 overflow-hidden rounded-xl border border-slate-200 bg-white">
           <button
             type="button"
-            onClick={() => launchStage(editingSection)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-ueh bg-white px-3.5 py-2 text-xs font-bold text-ueh hover:bg-slate-50"
+            onClick={() => setAudioExpanded((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition hover:bg-slate-50"
           >
-            <Play size={13} />
-            <span>Xem thử mục này</span>
-          </button>
-        </div>
-
-        {/* SECTION AUDIO BAR */}
-        <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-800">
-              <Music size={14} className="text-ueh" />
-              Nhạc nền · [{activeMeta.code}] {activeMeta.shortLabel}
-            </h3>
-            <div className="flex items-center gap-3 text-xs font-semibold text-slate-600">
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={activeAudio.loop}
-                  onChange={(e) =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      audio: {
-                        ...prev.audio,
-                        [editingSection]: { ...prev.audio[editingSection], loop: e.target.checked },
-                      },
-                    }))
-                  }
-                  className="rounded accent-ueh"
-                />
-                Lặp lại
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span>Âm lượng: {Math.round(activeAudio.volume * 100)}%</span>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={1}
-                  step={0.05}
-                  value={activeAudio.volume}
-                  onChange={(e) =>
-                    updateConfig((prev) => ({
-                      ...prev,
-                      audio: {
-                        ...prev.audio,
-                        [editingSection]: {
-                          ...prev.audio[editingSection],
-                          volume: Number(e.target.value),
-                        },
-                      },
-                    }))
-                  }
-                  className="w-20 accent-ueh"
-                />
-              </label>
+            <div className="flex min-w-0 items-center gap-2">
+              <Music size={14} className="shrink-0 text-ueh" />
+              <span className="truncate text-xs font-black uppercase tracking-wider text-slate-800">
+                Nhạc nền · {activeAudio.musicTitle || activeMeta.shortLabel}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  activeAudio.musicUrl || localOverrides[`audio:${editingSection}`]
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {activeAudio.musicUrl || localOverrides[`audio:${editingSection}`]
+                  ? "Đã gắn nhạc"
+                  : "Chưa nhạc"}
+              </span>
             </div>
-          </div>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-slate-500">
+              <span>{audioExpanded ? "Đóng" : "Chỉnh nhạc"}</span>
+              {audioExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </span>
+          </button>
+
+          {audioExpanded && (
+            <div className="border-t border-slate-100 bg-slate-50/70 p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-end gap-3 text-xs font-semibold text-slate-600">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={activeAudio.loop}
+                    onChange={(e) =>
+                      updateConfig((prev) => ({
+                        ...prev,
+                        audio: {
+                          ...prev.audio,
+                          [editingSection]: { ...prev.audio[editingSection], loop: e.target.checked },
+                        },
+                      }))
+                    }
+                    className="rounded accent-ueh"
+                  />
+                  Lặp lại
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <span>Âm lượng: {Math.round(activeAudio.volume * 100)}%</span>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={activeAudio.volume}
+                    onChange={(e) =>
+                      updateConfig((prev) => ({
+                        ...prev,
+                        audio: {
+                          ...prev.audio,
+                          [editingSection]: {
+                            ...prev.audio[editingSection],
+                            volume: Number(e.target.value),
+                          },
+                        },
+                      }))
+                    }
+                    className="w-20 accent-ueh"
+                  />
+                </label>
+              </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
@@ -914,6 +747,8 @@ export default function StagePanel() {
               }))
             }
           />
+            </div>
+          )}
         </div>
 
         {/* 1. DÒNG KÝ ỨC 15 NĂM (QUẢN LÝ THEO BỘ ẢNH / THƯ MỤC & MỐC THỜI GIAN) */}
@@ -2132,45 +1967,288 @@ export default function StagePanel() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
-                Danh sách câu gợi ý tự giới thiệu 30 giây (mỗi dòng 1 câu — tự bốc ngẫu nhiên khi quay trúng)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  Danh sách câu hỏi gợi ý giao lưu (mỗi dòng 1 câu — tự bốc ngẫu nhiên khi quay trúng)
+                </label>
+                <span className="rounded-full bg-fuchsia-100 px-2 py-0.5 text-[10px] font-black text-fuchsia-800">
+                  {(config.randomSpotlight.introPrompts || []).filter((s) => s.trim()).length} câu
+                </span>
+              </div>
               <textarea
-                rows={5}
+                rows={10}
                 value={(config.randomSpotlight.introPrompts || []).join("\n")}
                 onChange={(e) =>
                   updateConfig((prev) => ({
                     ...prev,
                     randomSpotlight: {
                       ...prev.randomSpotlight,
-                      introPrompts: e.target.value
-                        .split("\n")
-                        .map((s) => s.trim())
-                        .filter(Boolean),
+                      introPrompts: e.target.value.split("\n"),
                     },
                   }))
                 }
-                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium text-slate-800 focus:border-ueh focus:outline-none"
+                placeholder="Nhập mỗi câu hỏi trên 1 dòng, bấm Enter để thêm câu mới..."
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium leading-relaxed text-slate-800 focus:border-ueh focus:outline-none"
               />
             </div>
           </div>
         )}
 
         {/* BOTTOM SAVE BAR */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3.5">
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
             <CheckCircle2 size={14} className="text-emerald-600" />
             Lưu kín trong bucket <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">alumni-private</code> (chỉ Admin truy cập).
           </p>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="inline-flex items-center gap-2 rounded-xl bg-ueh px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-ueh-light disabled:opacity-60"
-          >
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            <span>{saving ? "Đang lưu..." : "Lưu tất cả thay đổi"}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingSection(null)}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100"
+            >
+              <ChevronUp size={13} />
+              <span>Thu gọn</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              className="inline-flex items-center gap-2 rounded-xl bg-ueh px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-ueh-light disabled:opacity-60"
+            >
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              <span>{saving ? "Đang lưu..." : "Lưu tất cả thay đổi"}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null;
+
+  return (
+    <div className="space-y-5">
+      {/* CLEAN PROFESSIONAL HEADER */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-4 sm:px-5 py-4 shadow-2xs">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+              <Lock size={11} /> Kín · Chỉ Admin
+            </span>
+            {dirty && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">
+                Có thay đổi chưa lưu
+              </span>
+            )}
+          </div>
+          <h1 className="mt-1.5 flex items-center gap-2 text-lg font-black tracking-tight text-slate-900 sm:text-xl">
+            <Clapperboard size={20} className="text-ueh" />
+            Điều Khiển Sân Khấu &amp; Trình Chiếu
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Quản lý tập trung slide, danh sách vinh danh, câu dẫn MC, video và nhạc nền (Mục 1 – 10). Bấm <strong>Cấu hình</strong> để mở chi tiết từng slide, hoặc <strong>Trình chiếu</strong> để bật toàn màn hình.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSave()}
+          className="inline-flex items-center gap-2 rounded-xl bg-ueh px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-ueh-light disabled:opacity-60"
+        >
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+          <span>{saving ? "Đang lưu..." : "Lưu cấu hình"}</span>
+        </button>
+      </div>
+
+      {/* ZONE 1: CLEAN BROADCAST CUE SHEET WITH INLINE COLLAPSIBLE SETTINGS PER SLIDE */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-slate-800">
+              Kịch bản bấm nhanh (Run-of-Show)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Phím tắt khi chiếu: <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">F</kbd> Fullscreen · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">M</kbd> Tắt tiếng · <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> Thoát
+            </p>
+          </div>
+          {editingSection && (
+            <button
+              type="button"
+              onClick={() => setEditingSection(null)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+            >
+              <ChevronUp size={13} />
+              <span>Đóng tất cả cài đặt</span>
+            </button>
+          )}
+        </div>
+
+        {/* Venue 1: Giảng đường */}
+        <div className="mb-4">
+          <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            Địa điểm 1 · Giảng đường UEH (Chiếu video YouTube mở màn)
+          </p>
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+            {lectureSections.map((sec) => {
+              const Icon = SECTION_ICONS[sec.id];
+              const st = getSectionStatus(sec.id);
+              const isEditing = editingSection === sec.id;
+              return (
+                <div key={sec.id} className="bg-white">
+                  <div
+                    className={`flex flex-col justify-between gap-3 px-4 py-3 transition sm:flex-row sm:items-center ${
+                      isEditing ? "bg-blue-50/40" : "bg-white hover:bg-slate-50/60"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ueh text-xs font-black text-white">
+                        {sec.code}
+                      </span>
+                      <Icon size={17} className="shrink-0 text-ueh" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-200">
+                            Video YouTube
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                          <span>{st.summary}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleEditingSection(sec.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                          isEditing
+                            ? "border-ueh bg-ueh/5 text-ueh"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{isEditing ? "Thu gọn" : "Cấu hình"}</span>
+                        {isEditing ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => launchStage(sec.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-ueh px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh-light"
+                      >
+                        <Play size={12} className="fill-white" />
+                        <span>Bật tại Giảng đường</span>
+                      </button>
+                    </div>
+                  </div>
+                  {isEditing && expandedEditorPanel}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Venue 2: Nhà hàng */}
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Địa điểm 2 · Nhà hàng Ẩm Thực Quê Nhà (TV chạy nền Mục 2 &amp; xen kẽ giao lưu Mục 3 – 10)
+            </p>
+            <button
+              type="button"
+              onClick={() => launchStage("lecture_polaroid")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ueh-orange px-3 py-1 text-[11px] font-black text-white shadow-2xs transition hover:brightness-105 cursor-pointer"
+            >
+              <Play size={11} className="fill-white" />
+              <span>Bật TV Nhà hàng (Chạy nền Dòng Ký Ức)</span>
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+            {restaurantSections.map((sec) => {
+              const Icon = SECTION_ICONS[sec.id];
+              const st = getSectionStatus(sec.id);
+              const isEditing = editingSection === sec.id;
+              const isDefaultBackdrop = sec.id === "lecture_polaroid";
+              return (
+                <div key={sec.id} className="bg-white">
+                  <div
+                    className={`flex flex-col justify-between gap-2.5 px-4 py-2.5 transition sm:flex-row sm:items-center ${
+                      isEditing
+                        ? "bg-blue-50/40"
+                        : isDefaultBackdrop
+                        ? "bg-amber-50/45 hover:bg-amber-50/70"
+                        : "bg-white hover:bg-slate-50/60"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black ${
+                          isEditing
+                            ? "bg-ueh text-white"
+                            : isDefaultBackdrop
+                            ? "bg-ueh-orange text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {sec.code}
+                      </span>
+                      <Icon
+                        size={16}
+                        className={`shrink-0 ${isDefaultBackdrop ? "text-ueh-orange" : "text-slate-400"}`}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-bold text-slate-900">{sec.label}</p>
+                          {isDefaultBackdrop ? (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                              Mặc định chạy nền TV
+                            </span>
+                          ) : sec.optional ? (
+                            <span className="rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 ring-1 ring-fuchsia-200">
+                              Tùy chọn • Bật khi cần
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                              Xen kẽ giao lưu
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                          <span>{st.summary}</span>
+                          <span>·</span>
+                          <span className={st.hasMusic ? "font-semibold text-emerald-700" : ""}>
+                            {st.hasMusic ? "Có nhạc" : "Chưa nhạc"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleEditingSection(sec.id)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                          isEditing
+                            ? "border-ueh bg-ueh/5 text-ueh"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{isEditing ? "Thu gọn" : "Cấu hình"}</span>
+                        {isEditing ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => launchStage(sec.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-ueh"
+                      >
+                        <Play size={12} className="fill-white" />
+                        <span>Trình chiếu</span>
+                      </button>
+                    </div>
+                  </div>
+                  {isEditing && expandedEditorPanel}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
