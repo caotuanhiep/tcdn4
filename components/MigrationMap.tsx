@@ -91,8 +91,10 @@ function normalizeProvinceInfo(raw?: string | null): {
     { test: /long an/i, label: "Long An", shortLabel: "Long An", northOrder: 72 },
     { test: /tiền giang|mỹ tho/i, label: "Tiền Giang", shortLabel: "Tiền Giang", northOrder: 75 },
     { test: /bến tre/i, label: "Bến Tre", shortLabel: "Bến Tre", northOrder: 78 },
+    { test: /đồng tháp|cao lãnh|sa đéc/i, label: "Đồng Tháp", shortLabel: "Đồng Tháp", northOrder: 80 },
     { test: /cần thơ/i, label: "Cần Thơ", shortLabel: "Cần Thơ", northOrder: 82 },
-    { test: /an giang/i, label: "An Giang", shortLabel: "An Giang", northOrder: 85 },
+    { test: /an giang|long xuyên/i, label: "An Giang", shortLabel: "An Giang", northOrder: 85 },
+    { test: /sóc trăng/i, label: "Sóc Trăng", shortLabel: "Sóc Trăng", northOrder: 86 },
     { test: /kiên giang|phú quốc/i, label: "Kiên Giang", shortLabel: "Kiên Giang", northOrder: 88 },
   ];
 
@@ -330,18 +332,36 @@ export default function MigrationMap({
     return `M ${center.x} ${center.y} Q ${mx} ${my} ${to.x} ${to.y}`;
   };
 
-  // Danh sách nút lọc khu vực (tách từng tỉnh cụ thể đang có thành viên)
+  // Danh sách nút lọc khu vực (tách từng tỉnh cụ thể đang có thành viên, giữ trọn danh sách tên cho thẻ thống kê)
   const filterPills = useMemo(() => {
     const hcmNode = nodes.find((n) => n.id === "hcm");
     const hnNode = nodes.find((n) => n.id === "hn");
     const overseasNode = nodes.find((n) => n.id === "overseas");
 
-    const list: Array<{ filterKey: string; label: string; count: number; kind: MapNode["kind"] }> = [
-      { filterKey: "hcm", label: "TP.HCM", count: hcmNode?.count || 0, kind: "center" },
+    const list: Array<{
+      filterKey: string;
+      label: string;
+      count: number;
+      memberNames: string[];
+      kind: MapNode["kind"];
+    }> = [
+      {
+        filterKey: "hcm",
+        label: "TP.HCM",
+        count: hcmNode?.count || 0,
+        memberNames: hcmNode?.memberNames || [],
+        kind: "center",
+      },
     ];
 
     if ((hnNode?.count || 0) > 0) {
-      list.push({ filterKey: "hn", label: "Hà Nội", count: hnNode?.count || 0, kind: "hn" });
+      list.push({
+        filterKey: "hn",
+        label: "Hà Nội",
+        count: hnNode?.count || 0,
+        memberNames: hnNode?.memberNames || [],
+        kind: "hn",
+      });
     }
 
     for (const prov of allProvinces) {
@@ -349,6 +369,7 @@ export default function MigrationMap({
         filterKey: `province:${prov.label}`,
         label: prov.shortLabel,
         count: prov.count,
+        memberNames: prov.memberNames,
         kind: "province",
       });
     }
@@ -357,6 +378,7 @@ export default function MigrationMap({
       filterKey: "overseas",
       label: "Quốc tế",
       count: overseasNode?.count || 0,
+      memberNames: overseasNode?.memberNames || [],
       kind: "overseas",
     });
 
@@ -388,7 +410,7 @@ export default function MigrationMap({
             <span>
               Đã kết nối <strong className="text-ueh font-black">{totalCount}</strong> thành viên tại{" "}
               <strong className="text-ueh font-black">
-                {nodes.filter((n) => n.count > 0).length}
+                {filterPills.filter((p) => p.count > 0).length}
               </strong>{" "}
               điểm đến
             </span>
@@ -722,13 +744,14 @@ export default function MigrationMap({
         >
           {filterPills.map((pill) => {
             const isSelected = selectedRegion === pill.filterKey;
-            const matchingNode = nodes.find((n) => n.filterKey === pill.filterKey);
-            const namesPreview = matchingNode?.memberNames.slice(0, 2).join(", ");
+            const memberNames = pill.memberNames || [];
+            const namesPreview = memberNames.slice(0, 2).join(", ");
             return (
               <button
                 key={`card-${pill.filterKey}`}
                 type="button"
                 onClick={() => handleRegionClick(pill.filterKey)}
+                title={memberNames.length > 0 ? `${pill.label}: ${memberNames.join(", ")}` : pill.label}
                 className={`group flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
                   isSelected
                     ? "border-ueh bg-blue-50/80 ring-2 ring-ueh/20 shadow-xs"
@@ -765,9 +788,7 @@ export default function MigrationMap({
                 </div>
                 <div className="mt-1.5 text-[11px] text-slate-500 truncate">
                   {namesPreview || "Chưa có thành viên"}
-                  {matchingNode && matchingNode.memberNames.length > 2
-                    ? ` +${matchingNode.memberNames.length - 2}`
-                    : ""}
+                  {memberNames.length > 2 ? ` +${memberNames.length - 2}` : ""}
                 </div>
               </button>
             );

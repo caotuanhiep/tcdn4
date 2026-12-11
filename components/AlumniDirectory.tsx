@@ -135,9 +135,20 @@ export default function AlumniDirectory({
             // Hỗ trợ khớp viết tắt phổ biến (Huế <-> Thừa Thiên Huế, Nha Trang <-> Khánh Hòa...)
             const isHueMatch = targetProvince.includes("huế") && locLower.includes("huế");
             const isKhanhHoaMatch = targetProvince.includes("khánh hòa") && locLower.includes("nha trang");
-            const isLamDongMatch = targetProvince.includes("lâm đồng") && locLower.includes("đà lạt");
+            const isLamDongMatch =
+              targetProvince.includes("lâm đồng") &&
+              (locLower.includes("đà lạt") || locLower.includes("bảo lộc"));
+            const isBinhDinhMatch = targetProvince.includes("bình định") && locLower.includes("quy nhơn");
+            const isDongNaiMatch = targetProvince.includes("đồng nai") && locLower.includes("biên hòa");
             const isVungTauMatch = targetProvince.includes("vũng tàu") && locLower.includes("vũng tàu");
-            if (!isHueMatch && !isKhanhHoaMatch && !isLamDongMatch && !isVungTauMatch) {
+            if (
+              !isHueMatch &&
+              !isKhanhHoaMatch &&
+              !isLamDongMatch &&
+              !isBinhDinhMatch &&
+              !isDongNaiMatch &&
+              !isVungTauMatch
+            ) {
               return false;
             }
           }
