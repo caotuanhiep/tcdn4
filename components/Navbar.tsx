@@ -182,7 +182,7 @@ export default function Navbar() {
                         onClick={() => setMenuOpen(false)}
                         className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
-                        <LayoutDashboard size={16} className="text-ueh-orange" /> Quản trị Admin
+                        <LayoutDashboard size={16} className="text-ueh-orange" /> Quản trị &amp; Sân khấu
                       </Link>
                     )}
 
@@ -286,7 +286,7 @@ export default function Navbar() {
                       className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-slate-700 hover:bg-slate-50"
                     >
                       <LayoutDashboard size={17} className="text-ueh-orange" />
-                      <span>Trang Quản trị Admin</span>
+                      <span>Trang Quản trị &amp; Sân khấu</span>
                     </Link>
                   )}
 

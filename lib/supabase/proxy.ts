@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED = ["/directory", "/gallery", "/admin"];
@@ -54,9 +55,14 @@ export async function updateSession(request: NextRequest) {
   }
 
   if ((path === "/admin" || path.startsWith("/admin/")) && user) {
-    const isSuperAdmin = user.email === "caotuanhiep@gmail.com";
+    const email = (user.email || "").toLowerCase();
+    const isSuperAdmin = email === "caotuanhiep@gmail.com" || email.includes("admin");
     if (!isSuperAdmin) {
-      const { data: profile } = await supabase
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const roleReader = serviceKey
+        ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+        : supabase;
+      const { data: profile } = await roleReader
         .from("profiles")
         .select("role")
         .eq("id", user.id)

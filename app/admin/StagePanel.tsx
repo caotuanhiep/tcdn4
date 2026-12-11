@@ -837,7 +837,7 @@ export default function StagePanel() {
                       ✓ Đã nhận diện Video YouTube hợp lệ (ID: {ytId})
                     </p>
                     <p className="mt-0.5 text-[11px] text-emerald-700">
-                      Khi lên Giảng đường UEH, bấm <strong>Bật tại Giảng đường</strong> để phát toàn màn hình ngay (nhạc nền sẽ tự tắt để tiếng YouTube rõ nét).
+                      Khi lên Giảng đường UEH, bấm <strong>Bật tại Giảng đường</strong> để mở toàn màn hình, sau đó bấm <strong>Play</strong> trên video khi sẵn sàng phát (nhạc nền sẽ tự tắt để tiếng YouTube rõ nét).
                     </p>
                   </div>
                 </div>
@@ -1998,7 +1998,7 @@ export default function StagePanel() {
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3.5">
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
             <CheckCircle2 size={14} className="text-emerald-600" />
-            Lưu kín trong bucket <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">alumni-private</code> (chỉ Admin truy cập).
+            Lưu kín trong bucket <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">alumni-private</code> (chỉ Admin &amp; Ban Liên Lạc truy cập).
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -2030,7 +2030,7 @@ export default function StagePanel() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-              <Lock size={11} /> Kín · Chỉ Admin
+              <Lock size={11} /> Kín · Admin &amp; Ban Liên Lạc
             </span>
             {dirty && (
               <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">
@@ -2308,16 +2308,18 @@ export default function StagePanel() {
         </div>
       )}
 
-      {/* FULLSCREEN STAGE PRESENTER */}
-      <StagePresenter
-        open={presenterOpen}
-        initialSection={presenterSection}
-        config={config}
-        profiles={profiles}
-        registrations={registrations}
-        localOverrides={localOverrides}
-        onClose={() => setPresenterOpen(false)}
-      />
+      {/* FULLSCREEN STAGE PRESENTER — Chỉ mount khi người dùng bấm mở trình chiếu (tránh tự chạy YouTube/video nền khi vừa vào Admin) */}
+      {presenterOpen && (
+        <StagePresenter
+          open={presenterOpen}
+          initialSection={presenterSection}
+          config={config}
+          profiles={profiles}
+          registrations={registrations}
+          localOverrides={localOverrides}
+          onClose={() => setPresenterOpen(false)}
+        />
+      )}
     </div>
   );
 }

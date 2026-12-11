@@ -542,6 +542,8 @@ export default function StagePresenter({
     [config.birthdayDec.members]
   );
 
+  if (!open) return null;
+
   return (
     <dialog
       ref={dialogRef}
@@ -599,9 +601,9 @@ export default function StagePresenter({
                   if (ytId) {
                     return (
                       <iframe
-                        src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`}
+                        src={`https://www.youtube.com/embed/${ytId}?autoplay=0&rel=0&modestbranding=1`}
                         title={config.galaJourney.title}
-                        allow="autoplay; fullscreen; encrypted-media"
+                        allow="fullscreen; encrypted-media"
                         allowFullScreen
                         className="h-full w-full border-0"
                       />
@@ -614,7 +616,6 @@ export default function StagePresenter({
                         src={vidUrl}
                         poster={config.galaJourney.posterUrl || undefined}
                         controls
-                        autoPlay
                         playsInline
                         onPlay={() => setVideoPlayingDuck(true)}
                         onPause={() => setVideoPlayingDuck(false)}
@@ -1385,9 +1386,9 @@ export default function StagePresenter({
                         <div className="relative flex aspect-video max-h-[52dvh] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-black shadow-2xl">
                           {ytId ? (
                             <iframe
-                              src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`}
+                              src={`https://www.youtube.com/embed/${ytId}?autoplay=0&rel=0`}
                               title={active.senderName}
-                              allow="autoplay; fullscreen"
+                              allow="fullscreen"
                               allowFullScreen
                               className="h-full w-full border-0"
                             />
@@ -1396,7 +1397,6 @@ export default function StagePresenter({
                               key={vidUrl}
                               src={vidUrl}
                               controls
-                              autoPlay
                               playsInline
                               onPlay={() => setVideoPlayingDuck(true)}
                               onPause={() => setVideoPlayingDuck(false)}
