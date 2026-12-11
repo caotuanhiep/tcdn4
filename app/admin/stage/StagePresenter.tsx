@@ -5,6 +5,7 @@ import {
   Award,
   Baby,
   Cake,
+  Camera,
   ChevronDown,
   ChevronUp,
   Dices,
@@ -155,6 +156,7 @@ export default function StagePresenter({
   const [polaroidSlideIdx, setPolaroidSlideIdx] = useState(0);
   const [farAwayFocusIdx, setFarAwayFocusIdx] = useState<number | null>(null);
   const [revealedF1Ids, setRevealedF1Ids] = useState<Record<string, boolean>>({});
+  const [focusedF1Id, setFocusedF1Id] = useState<string | null>(null);
   const [transformFilter, setTransformFilter] = useState<"all" | "most_changed" | "unchanged">("all");
   const [transformIdx, setTransformIdx] = useState(0);
   const [transformRevealed, setTransformRevealed] = useState<Record<string, boolean>>({});
@@ -210,6 +212,7 @@ export default function StagePresenter({
       setSection(initialSection);
       setPolaroidSlideIdx(0);
       setFarAwayFocusIdx(null);
+      setFocusedF1Id(null);
       setTransformIdx(0);
       setRemoteVideoIdx(0);
       setCandlesLit(true);
@@ -467,8 +470,9 @@ export default function StagePresenter({
     }
   }, [currentMusicUrl, audioStartSec, audioEndSec]);
 
-  // Reset video ducking on section change (tự tắt nhạc nền nếu Mục 1 đang mở video YouTube)
+  // Reset video ducking & F1 family lightbox on section change
   useEffect(() => {
+    setFocusedF1Id(null);
     if (section === "gala_journey_video") {
       const vidUrl = resolveMediaUrl("gala:journey_video", config.galaJourney.videoUrl);
       setVideoPlayingDuck(Boolean(extractYouTubeId(vidUrl)));
@@ -524,18 +528,32 @@ export default function StagePresenter({
     return list;
   }, [config.topF1.winners]);
 
-  // Balanced rows for multi-card sections (e.g. 7 -> 4 top + 3 bottom centered)
-  const farAwayRows = useMemo(
-    () => splitBalancedRows(config.farAway.members),
-    [config.farAway.members]
+  // Balanced rows for multi-card sections (e.g. 7 -> 4 top + 3 bottom; 9 -> 4 top + 5 bottom pyramid)
+  const farAwayRows = useMemo(() => {
+    const rows = splitBalancedRows(config.farAway.members);
+    if (rows.length === 2 && rows[0].length > rows[1].length && config.farAway.members.length >= 9) {
+      return [...rows].reverse();
+    }
+    return rows;
+  }, [config.farAway.members]);
+  const farAwayMaxRow = useMemo(
+    () => farAwayRows.reduce((m, r) => Math.max(m, r.length), 0),
+    [farAwayRows]
   );
   const topF1Rows = useMemo(
     () => splitBalancedRows(orderedF1, orderedF1.length <= 3 ? 3 : 4),
     [orderedF1]
   );
-  const singlesRows = useMemo(
-    () => splitBalancedRows(config.singles.members),
-    [config.singles.members]
+  const singlesRows = useMemo(() => {
+    const rows = splitBalancedRows(config.singles.members);
+    if (rows.length === 2 && rows[0].length > rows[1].length && config.singles.members.length >= 9) {
+      return [...rows].reverse();
+    }
+    return rows;
+  }, [config.singles.members]);
+  const singlesMaxRow = useMemo(
+    () => singlesRows.reduce((m, r) => Math.max(m, r.length), 0),
+    [singlesRows]
   );
   const birthdayRows = useMemo(
     () => splitBalancedRows(config.birthdayDec.members, 3),
@@ -550,6 +568,10 @@ export default function StagePresenter({
       aria-label="Màn hình trình chiếu sân khấu TCDN4"
       onCancel={(e) => {
         e.preventDefault();
+        if (focusedF1Id) {
+          setFocusedF1Id(null);
+          return;
+        }
         handleClose();
       }}
       className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-slate-950 p-0 text-white"
@@ -737,11 +759,13 @@ export default function StagePresenter({
                   })()}
                 </div>
               ) : (
-                <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 md:gap-4">
+                <div className="mx-auto flex w-full max-w-[1220px] flex-col items-center gap-3 md:gap-3.5">
                   {farAwayRows.map((row, rowIdx) => (
                     <div
                       key={`far-row-${rowIdx}`}
-                      className="flex w-full flex-wrap items-stretch justify-center gap-3.5 md:gap-4"
+                      className={`flex w-full flex-wrap items-stretch justify-center gap-3 md:gap-3.5 ${
+                        farAwayMaxRow >= 5 ? "md:flex-nowrap" : ""
+                      }`}
                     >
                       {row.map((m) => {
                         const globalIdx = config.farAway.members.findIndex((x) => x.id === m.id);
@@ -754,20 +778,31 @@ export default function StagePresenter({
                               stageSfx.play("fanfare");
                               triggerFireworks();
                             }}
-                            className="group flex w-[150px] flex-col items-center rounded-2xl border border-white/15 bg-white/8 p-3 text-center shadow-lg backdrop-blur-sm transition hover:-translate-y-1 hover:border-amber-300 hover:bg-white/12 sm:w-[178px] md:w-[196px]"
+                            className={`group flex flex-col items-center rounded-2xl border border-white/15 bg-white/8 p-2.5 sm:p-3 text-center shadow-lg backdrop-blur-sm transition hover:-translate-y-1 hover:border-amber-300 hover:bg-white/12 ${
+                              farAwayMaxRow >= 5
+                                ? "w-[144px] sm:w-[162px] md:w-[min(17.5vw,184px)] shrink-0"
+                                : "w-[150px] sm:w-[178px] md:w-[196px]"
+                            }`}
                           >
-                            <div className="aspect-square w-[min(15.5dvh,126px)] overflow-hidden rounded-xl border-2 border-white/30 bg-slate-900 shadow-lg transition group-hover:scale-[1.03] group-hover:border-amber-300">
+                            <div
+                              className={`aspect-square overflow-hidden rounded-xl border-2 border-white/30 bg-slate-900 shadow-lg transition group-hover:scale-[1.03] group-hover:border-amber-300 ${
+                                farAwayMaxRow >= 5
+                                  ? "w-[min(14dvh,116px)]"
+                                  : "w-[min(15.5dvh,126px)]"
+                              }`}
+                            >
                               <img
                                 src={resolveAvatar(m, "/images/avatar-boy.png")}
                                 alt={m.fullName}
                                 className="h-full w-full object-cover object-top"
                               />
                             </div>
-                            <h3 className="mt-2.5 text-sm font-black text-white md:text-[15px]">
+                            <h3 className="mt-2 text-sm font-black text-white md:text-[14.5px] leading-snug">
                               {m.fullName}
                             </h3>
-                            <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/18 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                              <MapPin size={10} /> {m.highlight || "Đường xa"}
+                            <span className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-amber-400/18 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-200">
+                              <MapPin size={10} className="shrink-0" />
+                              <span className="truncate">{m.highlight || "Đường xa"}</span>
                             </span>
                             {m.className && (
                               <span className="mt-0.5 text-[11px] font-semibold text-slate-300">
@@ -830,13 +865,23 @@ export default function StagePresenter({
                         const rank = w.rank || globalIdx + 1;
                         const isRevealed = Boolean(revealedF1Ids[w.id]);
                         const isFirst = rank === 1;
+                        const familyPhoto = resolveMediaUrl(`f1:family:${w.id}`, w.familyPhotoUrl || "");
                         return (
                           <div
                             key={w.id}
-                            className={`relative flex w-full max-w-[300px] flex-col items-center justify-between rounded-3xl border p-6 text-center transition-all duration-500 ${
+                            onClick={() => {
+                              if (isRevealed) {
+                                setFocusedF1Id(w.id);
+                              }
+                            }}
+                            className={`group relative flex w-full max-w-[300px] flex-col items-center justify-between rounded-3xl border p-6 text-center transition-all duration-500 ${
                               isFirst
                                 ? "border-amber-400/60 bg-white/10 shadow-[0_0_50px_rgba(245,168,0,0.2)]"
                                 : "border-white/15 bg-white/6"
+                            } ${
+                              isRevealed
+                                ? "cursor-pointer hover:-translate-y-1 hover:border-amber-300 hover:bg-white/14"
+                                : ""
                             }`}
                           >
                             <div className="flex items-center gap-2">
@@ -857,7 +902,7 @@ export default function StagePresenter({
 
                             {isRevealed ? (
                               <div className="my-5 flex flex-col items-center">
-                                <div className="h-28 w-28 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl">
+                                <div className="relative h-28 w-28 overflow-hidden rounded-full border-4 border-amber-300 bg-slate-800 shadow-xl transition group-hover:scale-105">
                                   <img
                                     src={resolveAvatar(w, "/images/avatar-boy.png")}
                                     alt={w.fullName}
@@ -874,8 +919,18 @@ export default function StagePresenter({
                                   <Baby size={14} /> {w.highlight || `${w.metricValue || 0} bé F1`}
                                 </span>
                                 {w.note && (
-                                  <p className="mt-2 text-xs italic text-slate-300">{w.note}</p>
+                                  <p className="mt-2 text-xs italic text-slate-300 line-clamp-2">{w.note}</p>
                                 )}
+                                <span
+                                  className={`mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition ${
+                                    familyPhoto
+                                      ? "border-amber-300/60 bg-amber-400/20 text-amber-200 group-hover:bg-amber-400/30"
+                                      : "border-white/15 bg-white/8 text-slate-300 group-hover:bg-white/15"
+                                  }`}
+                                >
+                                  <Camera size={12} />
+                                  <span>{familyPhoto ? "Bấm xem ảnh gia đình & F1" : "Bấm phóng to thẻ"}</span>
+                                </span>
                               </div>
                             ) : (
                               <div className="my-7 flex flex-col items-center">
@@ -888,28 +943,46 @@ export default function StagePresenter({
                               </div>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!isRevealed) {
-                                  stageSfx.play("drumroll");
-                                  setTimeout(() => {
-                                    setRevealedF1Ids((prev) => ({ ...prev, [w.id]: true }));
-                                    stageSfx.play("fanfare");
-                                    triggerFireworks();
-                                  }, 1500);
-                                } else {
-                                  setRevealedF1Ids((prev) => ({ ...prev, [w.id]: false }));
-                                }
-                              }}
-                              className={`w-full rounded-xl py-2.5 text-sm font-black transition ${
-                                isRevealed
-                                  ? "bg-white/10 text-slate-200 hover:bg-white/20"
-                                  : "bg-ueh-orange text-white shadow-lg hover:brightness-110"
-                              }`}
-                            >
-                              {isRevealed ? "Ẩn lại" : `🥁 Bóc tem Hạng ${rank}`}
-                            </button>
+                            <div className="flex w-full items-center gap-2">
+                              {isRevealed && familyPhoto && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFocusedF1Id(w.id);
+                                  }}
+                                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 text-xs font-black text-slate-950 shadow-lg transition hover:bg-amber-300"
+                                >
+                                  <Camera size={14} />
+                                  <span>Xem ảnh F1</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (!isRevealed) {
+                                    stageSfx.play("drumroll");
+                                    setTimeout(() => {
+                                      setRevealedF1Ids((prev) => ({ ...prev, [w.id]: true }));
+                                      stageSfx.play("fanfare");
+                                      triggerFireworks();
+                                    }, 1500);
+                                  } else {
+                                    setRevealedF1Ids((prev) => ({ ...prev, [w.id]: false }));
+                                  }
+                                }}
+                                className={`${
+                                  isRevealed && familyPhoto ? "px-3.5" : "w-full"
+                                } rounded-xl py-2.5 text-xs sm:text-sm font-black transition ${
+                                  isRevealed
+                                    ? "bg-white/10 text-slate-200 hover:bg-white/20"
+                                    : "bg-ueh-orange text-white shadow-lg hover:brightness-110"
+                                }`}
+                              >
+                                {isRevealed ? "Ẩn lại" : `🥁 Bóc tem Hạng ${rank}`}
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -942,6 +1015,126 @@ export default function StagePresenter({
                   Đóng niêm phong lại
                 </button>
               </div>
+
+              {/* FULLSCREEN FAMILY PHOTO SPOTLIGHT FOR TOP F1 WINNER */}
+              {(() => {
+                if (!focusedF1Id) return null;
+                const activeIdx = orderedF1.findIndex((x) => x.id === focusedF1Id);
+                if (activeIdx < 0) return null;
+                const w = orderedF1[activeIdx];
+                const rank = w.rank || activeIdx + 1;
+                const familyPhoto = resolveMediaUrl(`f1:family:${w.id}`, w.familyPhotoUrl || "");
+                const displayPhoto = familyPhoto || resolveAvatar(w, "/images/avatar-boy.png");
+
+                return (
+                  <div
+                    onClick={() => setFocusedF1Id(null)}
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 sm:p-8 backdrop-blur-md animate-in fade-in duration-200"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="relative flex max-h-[92dvh] w-full max-w-5xl flex-col items-center gap-4 rounded-3xl border border-amber-300/40 bg-gradient-to-b from-[#0b1f38] to-[#061221] p-5 sm:p-7 shadow-[0_30px_100px_rgba(0,0,0,0.85)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFocusedF1Id(null)}
+                        title="Đóng ảnh (Esc)"
+                        className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-rose-600"
+                      >
+                        <X size={18} />
+                      </button>
+
+                      {/* Header info */}
+                      <div className="flex flex-col items-center text-center pr-8 pl-8">
+                        <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/15 px-4 py-1 text-xs font-black uppercase tracking-wider text-amber-200">
+                          <Trophy size={14} className="text-amber-300" />
+                          <span>HẠNG {rank} • TOP NĂNG SUẤT F1</span>
+                        </div>
+                        <h2 className="mt-2 text-2xl font-black text-white sm:text-4xl">
+                          {w.fullName}
+                          {w.className ? (
+                            <span className="ml-2 text-lg font-bold text-sky-300 sm:text-2xl">
+                              ({w.className})
+                            </span>
+                          ) : null}
+                        </h2>
+                        <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-ueh-orange px-4 py-1 text-xs font-black text-white shadow sm:text-sm">
+                            <Baby size={14} /> {w.highlight || `${w.metricValue || 0} bé F1`}
+                          </span>
+                          {w.note && (
+                            <span className="text-xs italic text-amber-100/90 sm:text-sm">
+                              “{w.note}”
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Large Family & F1 Photo */}
+                      <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden rounded-2xl border-2 border-amber-300/45 bg-black/70 p-2 shadow-2xl">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={displayPhoto}
+                          alt={`Gia đình ${w.fullName}`}
+                          className="max-h-[58dvh] max-w-full rounded-xl object-contain"
+                        />
+                        {!familyPhoto && (
+                          <span className="absolute bottom-3 rounded-full bg-slate-950/80 px-3 py-1 text-[11px] font-semibold text-amber-200 border border-amber-300/30">
+                            Mẹo: Gắn ảnh gia đình &amp; F1 tại mục Cấu hình Mục 4 để chiếu ảnh cả nhà ở đây!
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Action controls */}
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        {orderedF1.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const prev = orderedF1[(activeIdx - 1 + orderedF1.length) % orderedF1.length];
+                              setRevealedF1Ids((r) => ({ ...r, [prev.id]: true }));
+                              setFocusedF1Id(prev.id);
+                            }}
+                            className="rounded-full bg-white/12 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/25"
+                          >
+                            ← Gia đình trước
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stageSfx.play("fanfare");
+                            triggerFireworks();
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-ueh-orange px-5 py-2 text-xs font-black text-white shadow-lg transition hover:brightness-110"
+                        >
+                          <Sparkles size={14} /> Bắn pháo hoa chúc mừng
+                        </button>
+                        {orderedF1.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = orderedF1[(activeIdx + 1) % orderedF1.length];
+                              setRevealedF1Ids((r) => ({ ...r, [next.id]: true }));
+                              setFocusedF1Id(next.id);
+                            }}
+                            className="rounded-full bg-white/12 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/25"
+                          >
+                            Gia đình tiếp →
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setFocusedF1Id(null)}
+                          className="rounded-full bg-white px-5 py-2 text-xs font-black text-slate-950 transition hover:bg-slate-200"
+                        >
+                          Quay lại bảng vinh danh
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
               </div>
             </section>
           )}
@@ -1169,17 +1362,23 @@ export default function StagePresenter({
                   </p>
                 </div>
               ) : (
-                /* Balanced pyramid rows: e.g. 7 members -> 4 on top row + 3 centered on bottom row */
-                <div className="mx-auto flex w-full max-w-6xl flex-col items-center gap-3.5 md:gap-4">
+                /* Balanced pyramid rows: e.g. 7 members -> 4 + 3; 9 members -> 4 top + 5 bottom */
+                <div className="mx-auto flex w-full max-w-[1220px] flex-col items-center gap-3 md:gap-3.5">
                   {singlesRows.map((row, rowIdx) => (
                     <div
                       key={`single-row-${rowIdx}`}
-                      className="flex w-full flex-wrap items-stretch justify-center gap-3.5 md:gap-4"
+                      className={`flex w-full flex-wrap items-stretch justify-center gap-3 md:gap-3.5 ${
+                        singlesMaxRow >= 5 ? "md:flex-nowrap" : ""
+                      }`}
                     >
                       {row.map((member) => (
                         <div
                           key={member.id}
-                          className="flex w-[148px] flex-col items-center rounded-2xl border border-white/15 bg-white/8 p-3 text-center shadow-lg backdrop-blur-sm transition hover:-translate-y-0.5 hover:border-amber-300/60 sm:w-[172px] md:w-[192px]"
+                          className={`flex flex-col items-center rounded-2xl border border-white/15 bg-white/8 p-2.5 sm:p-3 text-center shadow-lg backdrop-blur-sm transition hover:-translate-y-0.5 hover:border-amber-300/60 ${
+                            singlesMaxRow >= 5
+                              ? "w-[144px] sm:w-[162px] md:w-[min(17.5vw,184px)] shrink-0"
+                              : "w-[148px] sm:w-[172px] md:w-[192px]"
+                          }`}
                         >
                           <div className="aspect-square w-[min(15.5dvh,128px)] overflow-hidden rounded-xl border-2 border-white/25 bg-slate-900 shadow-lg">
                             <img

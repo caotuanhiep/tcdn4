@@ -47,6 +47,7 @@ export interface AwardNominee {
   fullName: string;
   className?: string;
   avatarUrl?: string;
+  familyPhotoUrl?: string; // Ảnh lớn nhân vật & các bé F1 hiển thị khi bấm vào thẻ trên sân khấu
   highlight: string; // e.g., "Từ Mỹ bay về" or "4 bé F1"
   note?: string;
   rank?: number; // 1, 2, 3

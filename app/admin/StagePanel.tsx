@@ -1262,6 +1262,90 @@ export default function StagePanel() {
                       placeholder="VD: 4 F1 (boys) được ghi nhận chính thức"
                       className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-ueh"
                     />
+
+                    <input
+                      type="text"
+                      value={w.note || ""}
+                      onChange={(e) =>
+                        updateConfig((prev) => ({
+                          ...prev,
+                          topF1: {
+                            ...prev.topF1,
+                            winners: prev.topF1.winners.map((x) =>
+                              x.id === w.id ? { ...x, note: e.target.value } : x
+                            ),
+                          },
+                        }))
+                      }
+                      placeholder="Lời chú thích vui khi phóng to ảnh gia đình (tùy chọn)"
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700"
+                    />
+
+                    {/* Ảnh lớn nhân vật & các bé F1 khi click vào thẻ trên sân khấu */}
+                    <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-2.5 space-y-2">
+                      <MediaPickerField
+                        label="Ảnh lớn gia đình & các con F1 (bấm vào thẻ trên sân khấu để phóng to)"
+                        accept="image/*"
+                        kind="image"
+                        value={w.familyPhotoUrl || ""}
+                        overrideKey={`f1:family:${w.id}`}
+                        localOverrideUrl={localOverrides[`f1:family:${w.id}`]}
+                        localFileName={localFileNames[`f1:family:${w.id}`]}
+                        placeholder="Dán link ảnh hoặc Upload / Chọn từ Gallery / Nạp từ máy..."
+                        onChangeUrl={(url) =>
+                          updateConfig((prev) => ({
+                            ...prev,
+                            topF1: {
+                              ...prev.topF1,
+                              winners: prev.topF1.winners.map((x) =>
+                                x.id === w.id ? { ...x, familyPhotoUrl: url } : x
+                              ),
+                            },
+                          }))
+                        }
+                        onSetLocalOverride={(k, blob, name) => handleSetLocalOverride(k, blob, name)}
+                        onClearLocalOverride={handleClearLocalOverride}
+                      />
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openGalleryPicker((url) =>
+                              updateConfig((prev) => ({
+                                ...prev,
+                                topF1: {
+                                  ...prev.topF1,
+                                  winners: prev.topF1.winners.map((x) =>
+                                    x.id === w.id ? { ...x, familyPhotoUrl: url } : x
+                                  ),
+                                },
+                              }))
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-50 cursor-pointer"
+                        >
+                          <Camera size={12} /> Chọn từ Thư viện Gallery
+                        </button>
+                      </div>
+
+                      {(localOverrides[`f1:family:${w.id}`] || w.familyPhotoUrl) && (
+                        <div className="flex items-center gap-2.5 rounded-lg border border-amber-200 bg-white p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={localOverrides[`f1:family:${w.id}`] || w.familyPhotoUrl}
+                            alt={`Ảnh gia đình ${w.fullName}`}
+                            className="h-14 w-20 shrink-0 rounded-md object-cover ring-1 ring-amber-200"
+                          />
+                          <div className="min-w-0 flex-1 text-[11px]">
+                            <p className="font-bold text-emerald-700">✓ Đã gắn ảnh gia đình &amp; F1</p>
+                            <p className="text-slate-500">
+                              Trên sân khấu sau khi bóc tem, bấm trực tiếp vào thẻ sẽ phóng to bức ảnh này!
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })}
