@@ -99,7 +99,7 @@ export default function MobileBottomNav() {
             }`}
           >
             <Calendar size={18} className="stroke-[2.2] text-ueh-orange" />
-            <span className="text-[10px] mt-0.5 whitespace-nowrap">Gặp mặt 15N</span>
+            <span className="text-[10px] mt-0.5 whitespace-nowrap">Kỷ yếu 15N</span>
           </button>
 
           {/* 4. Vào Zalo (Thiết kế thanh lịch, không quá nổi bật) */}

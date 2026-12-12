@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, Clapperboard, ImageIcon, Loader2, Users, ArrowLeft, Bot, CreditCard, HeartHandshake } from "lucide-react";
+import { BookOpen, CalendarCheck, Clapperboard, ImageIcon, Loader2, Users, ArrowLeft, Bot, CreditCard, HeartHandshake } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import ImagesPanel from "./ImagesPanel";
@@ -12,10 +12,12 @@ import ZaloBotSettings from "./ZaloBotSettings";
 import PaymentSettingsPanel from "./PaymentSettingsPanel";
 import CommitteePanel from "./CommitteePanel";
 import StagePanel from "./StagePanel";
+import YearbookPanel from "./YearbookPanel";
 
-type Tab = "stage" | "registrations" | "users" | "zalobot" | "payment" | "committee" | "images";
+type Tab = "yearbook" | "stage" | "registrations" | "users" | "zalobot" | "payment" | "committee" | "images";
 
 const TABS = [
+  { id: "yearbook" as Tab, label: "Sổ Kỷ Yếu 15 Năm", shortLabel: "Kỷ yếu 15N", icon: BookOpen },
   { id: "stage" as Tab, label: "Sân khấu & Trình chiếu", shortLabel: "Sân khấu", icon: Clapperboard },
   { id: "registrations" as Tab, label: "Đăng ký & Quỹ 15 Năm", shortLabel: "Đăng ký & Quỹ", icon: CalendarCheck },
   { id: "users" as Tab, label: "Danh bạ cựu sinh viên", shortLabel: "Danh bạ", icon: Users },
@@ -101,6 +103,11 @@ export default function AdminShell() {
 
       {/* Main Content */}
       <section className="min-w-0 flex-1">
+        {visitedTabs.has("yearbook") && (
+          <div className={tab === "yearbook" ? "block" : "hidden"}>
+            <YearbookPanel />
+          </div>
+        )}
         {visitedTabs.has("registrations") && (
           <div className={tab === "registrations" ? "block" : "hidden"}>
             <RegistrationsPanel />

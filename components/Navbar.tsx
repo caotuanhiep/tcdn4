@@ -27,11 +27,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "#event", label: "Sự kiện", icon: Calendar },
-  { href: "#directory", label: "Danh bạ", icon: Users },
-  { href: "#committee", label: "Ban liên lạc", icon: HeartHandshake },
+  { href: "#event", label: "Kỷ yếu 15N", icon: Calendar },
   { href: "#memories", label: "Kỷ niệm", icon: ImageIcon },
+  { href: "#directory", label: "Danh bạ", icon: Users },
   { href: "#guestbook", label: "Lưu bút", icon: MessageSquare },
+  { href: "#committee", label: "Ban liên lạc", icon: HeartHandshake },
 ];
 
 export default function Navbar() {

@@ -56,13 +56,19 @@ export interface GalleryTaxonomy {
 
 export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
   topics: [
+    "Kỷ niệm 15 năm",
     "Thời sinh viên",
     "Dã ngoại",
     "Hiện tại",
     "Du lịch, gặp gỡ",
-    "Kỷ niệm 15 năm",
   ],
   albumsMap: {
+    "Kỷ niệm 15 năm": [
+      "Hội ngộ 12/12/2026",
+      "Giảng đường Cơ sở B",
+      "Tiệc Ẩm Thực Quê Nhà",
+      "Họp trù bị",
+    ],
     "Thời sinh viên": ["Lễ tốt nghiệp", "Ảnh giảng đường", "Đời sinh viên"],
     "Dã ngoại": ["Hoạt động Team", "Night Gala"],
     "Hiện tại": ["Cuộc sống & sự nghiệp"],
@@ -73,7 +79,6 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Tour Huế, Đà Nẵng",
       "Tour Bình Dương, Bình Phước",
     ],
-    "Kỷ niệm 15 năm": ["Họp trù bị"],
   },
 };
 

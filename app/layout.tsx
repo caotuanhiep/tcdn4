@@ -28,11 +28,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://tcdn4.top"),
   title: {
-    default: "TCDN4 K33 UEH - 15 Năm Hội Ngộ | Alumni Hub",
+    default: "TCDN4 Alumni Hub | Cổng Kết Nối Cựu Sinh Viên K33 UEH",
     template: "%s | TCDN4 K33 UEH",
   },
   description:
-    "Cổng thông tin & mạng lưới kết nối cựu sinh viên TCDN4 - K33 Đại học Kinh Tế TP.HCM (UEH) nhân dịp kỷ niệm 15 năm tốt nghiệp. Đăng ký tham gia họp mặt, nhận áo đồng phục kỷ niệm, kết nối danh bạ toàn khóa và lưu bút bạn bè.",
+    "Cổng kết nối cựu sinh viên TCDN4 - K33 Đại học Kinh Tế TP.HCM (UEH) — TC10, TC11, TC12. Lưu giữ Sổ kỷ yếu họp mặt 15 năm, góc kỷ niệm, danh bạ toàn khóa và sổ lưu bút gắn kết lâu dài.",
   keywords: [
     "TCDN4",
     "TCDN4 K33",
@@ -65,24 +65,24 @@ export const metadata: Metadata = {
     locale: "vi_VN",
     url: "https://tcdn4.top",
     siteName: "TCDN4 Alumni Hub - K33 UEH",
-    title: "TCDN4 K33 UEH - 15 Năm Hội Ngộ | Alumni Hub",
+    title: "TCDN4 Alumni Hub | Cổng Kết Nối Cựu Sinh Viên K33 UEH",
     description:
-      "Hành trình 15 năm gắn kết cựu sinh viên Tài chính Doanh nghiệp 4 - K33 UEH. Đăng ký họp mặt, nhận áo đồng phục kỷ niệm và kết nối danh bạ bạn bè.",
+      "“Rồi chúng ta sẽ bay xa... sẽ hạnh phúc...” — Cổng kết nối & Sổ kỷ yếu 15 năm cựu sinh viên TCDN4 - K33 UEH (TC10 • TC11 • TC12).",
     images: [
       {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "15 Năm Hội Ngộ TCDN4 K33 UEH Alumni Hub",
+        url: "/images/reunion-15y-hero.jpg",
+        width: 1024,
+        height: 682,
+        alt: "TCDN4 Alumni Hub - Hội ngộ 15 Năm K33 UEH",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "TCDN4 K33 UEH - 15 Năm Hội Ngộ | Alumni Hub",
+    title: "TCDN4 Alumni Hub | Cổng Kết Nối Cựu Sinh Viên K33 UEH",
     description:
-      "Hành trình 15 năm gắn kết cựu sinh viên TCDN4 - K33 UEH. Đăng ký tham gia họp mặt, nhận áo đồng phục và kết nối danh bạ.",
-    images: ["/og-image.png"],
+      "Cổng kết nối & Sổ kỷ yếu 15 năm cựu sinh viên TCDN4 - K33 UEH (TC10 • TC11 • TC12).",
+    images: ["/images/reunion-15y-hero.jpg"],
   },
   verification: {
     google: "wRuQrnY9qMCDcDLefupZXxBG4VTd8Q0f2MSam9GTysY",

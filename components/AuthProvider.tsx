@@ -333,29 +333,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("tcdn4_teacher_verified", onVerified);
   }, []);
 
+  // Sự kiện 12/12/2026 đã hoàn tất -> tắt tự động bật popup chọn nước Cafe LIFE
   useEffect(() => {
-    if (loading || alumniLoading) return;
-    if (!user?.id || !isAttendingMember) return;
-    if (loginOpen || profileOpen || drinkModalOpen) return;
-    if (pathname?.startsWith("/admin")) return;
-    if (myAttendingReg?.drinkOrder && myAttendingReg.drinkOrder.trim().length > 0) return;
-
-    try {
-      // Không bật đè lên TeacherSecurityModal nếu người dùng chưa xác nhận thầy giáo
-      if (!localStorage.getItem("tcdn4_teacher_verified")) {
-        return;
-      }
-      if (sessionStorage.getItem(`tcdn4_drink_popup_dismissed_${user.id}`) === "1") {
-        return;
-      }
-    } catch {
-      // ignore
-    }
-
-    const timer = setTimeout(() => {
-      setDrinkModalOpen(true);
-    }, 900);
-    return () => clearTimeout(timer);
+    return;
   }, [
     loading,
     alumniLoading,

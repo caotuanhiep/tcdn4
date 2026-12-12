@@ -1,45 +1,27 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Calendar, ChevronRight, Sparkles, Shirt, UserCheck, Pause, Play } from "lucide-react";
+import { useState } from "react";
+import {
+  ChevronRight,
+  CloudDownload,
+  ExternalLink,
+  Pause,
+  Play,
+  Quote,
+  Sparkles,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
 
-const BANNER_SLIDES = [
-  { id: 1, src: "/images/banner-3.png", alt: "TCDN4 K33 - Hội Ngộ 15 Năm (3)", caption: "Hội ngộ 15 Năm TCDN4" },
-  { id: 2, src: "/images/banner-1.png", alt: "TCDN4 K33 - Hội Ngộ 15 Năm", caption: "Giảng đường UEH thân yêu" },
-  { id: 3, src: "/images/banner-2.png", alt: "TCDN4 K33 - Hội Ngộ 15 Năm (2)", caption: "Thanh xuân gắn kết TC10 • TC11 • TC12" },
-];
-
-const SHIRT_SLIDES = [
-  { id: 1, src: "/images/shirt-model-v2.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Mẫu mặc)", posClass: "object-top" },
-  { id: 2, src: "/images/shirt-flat-v2.jpg", alt: "Mẫu Áo Polo Kỷ Niệm 15 Năm TCDN4 (Áo phẳng)", posClass: "object-center" },
-];
+const ZALO_GROUP_URL = "https://zalo.me/g/yodibu606";
+const REUNION_DRIVE_URL =
+  "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
 
 export default function Hero() {
   const { user, openLogin, openProfile } = useAuth();
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [currentShirtSlide, setCurrentShirtSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
   const [isMarqueePaused, setIsMarqueePaused] = useState(false);
-
-  // Tự động xoay vòng ảnh slider bên trái 3s
-  useEffect(() => {
-    if (isPaused) return;
-    const interval = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % BANNER_SLIDES.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [isPaused]);
-
-  // Tự động xoay vòng 2 ảnh áo kỷ niệm bên phải chậm hơn slide trái (5.5s)
-  useEffect(() => {
-    if (isPaused) return;
-    const interval = setInterval(() => {
-      setCurrentShirtSlide((prev) => (prev + 1) % SHIRT_SLIDES.length);
-    }, 5500);
-    return () => clearInterval(interval);
-  }, [isPaused]);
 
   // Thống kê realtime lấy trực tiếp từ nguồn dữ liệu gốc (AlumniDataProvider -> Supabase DB)
   const { stats } = useAlumniData();
@@ -59,16 +41,11 @@ export default function Hero() {
     }
   };
 
-  const handleRegisterClick = () => {
-    if (!user) {
-      openLogin();
-    } else {
-      openProfile("attendance");
-    }
-  };
-
   return (
-    <section id="home" className="relative overflow-hidden bg-gradient-to-b from-[#EBF5FB] via-[#F4F9FD] to-white px-4 pb-14 pt-8 sm:pt-12 sm:pb-20">
+    <section
+      id="home"
+      className="relative overflow-hidden bg-gradient-to-b from-[#EBF5FB] via-[#F4F9FD] to-white px-4 pb-14 pt-8 sm:pt-12 sm:pb-20"
+    >
       {/* Background Subtle Dot Pattern fading gently to bottom */}
       <div
         className="pointer-events-none absolute inset-0 opacity-15 [mask-image:linear-gradient(to_bottom,black_20%,transparent_85%)]"
@@ -79,8 +56,7 @@ export default function Hero() {
       />
 
       <div className="relative mx-auto max-w-5xl text-center">
-        
-        {/* Logo TCDN4 đặt tinh tế phía trên dòng Chào mừng trở lại theo yêu cầu (Nền trong suốt, size to gấp đôi) */}
+        {/* Logo TCDN4 */}
         <div className="mb-4 flex justify-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -96,39 +72,51 @@ export default function Hero() {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ueh-orange opacity-75" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-ueh-orange" />
           </span>
-          <span>Chào mừng trở lại, TCDN4 - K33 UEH</span>
+          <span>Cựu Sinh Viên Tài Chính Doanh Nghiệp 4 • K33 UEH</span>
         </div>
 
-        {/* 1. Tiêu Đề Cực To Ấn Tượng - Ngắt dòng chuẩn trên mobile: Dòng 1 '15 Năm Hội Ngộ', Dòng 2 'TCDN4 Alumni Hub' trọn vẹn 1 dòng */}
-        <h1 className="mb-4 text-[28px] sm:text-5xl md:text-6xl lg:text-7xl font-black tracking-tight text-ueh leading-[1.18] sm:leading-[1.1]">
-          <span className="block">15 Năm Hội Ngộ</span>
-          <span className="inline-block whitespace-nowrap bg-gradient-to-r from-ueh via-ueh-light to-ueh-orange bg-clip-text text-transparent">
+        {/* 1. Tiêu Đề Lớn: TCDN4 Alumni Hub */}
+        <h1 className="mb-4 text-[32px] sm:text-5xl md:text-6xl lg:text-7xl font-black tracking-tight leading-[1.12]">
+          <span className="inline-block bg-gradient-to-r from-ueh via-ueh-light to-ueh-orange bg-clip-text text-transparent">
             TCDN4 Alumni Hub
           </span>
         </h1>
 
-        {/* Description ngắn gọn */}
+        {/* Trích dẫn cảm xúc từ Lớp trưởng TC11 */}
+        <figure className="mx-auto mb-4 max-w-2xl">
+          <blockquote className="inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/90 via-white to-orange-50/80 px-4 py-2.5 sm:px-6 sm:py-3 shadow-2xs">
+            <Quote size={16} className="shrink-0 text-ueh-orange rotate-180 opacity-80" />
+            <span className="text-sm sm:text-base md:text-lg font-bold italic text-ueh">
+              “Rồi chúng ta sẽ bay xa... sẽ hạnh phúc...”
+            </span>
+            <figcaption className="text-xs sm:text-sm font-extrabold text-ueh-orange not-italic">
+              — Ly Ly, Lớp trưởng TC11
+            </figcaption>
+          </blockquote>
+        </figure>
+
+        {/* 2. Tiêu đề nhỏ bên dưới: Cổng kết nối */}
         <p className="mx-auto mb-5 max-w-2xl text-sm sm:text-base md:text-lg font-normal leading-relaxed text-slate-600">
-          Hành trình 15 năm gắn kết. Nơi lưu giữ thanh xuân, kết nối hiện tại và mở ra những cơ hội hợp tác mới cho tập thể{" "}
-          <strong className="font-semibold text-ueh">TC10 - TC11 - TC12</strong>.
+          <strong className="font-bold text-ueh">Cổng kết nối cựu sinh viên TCDN4 – K33 UEH</strong>{" "}
+          (<strong className="font-semibold text-ueh">TC10 • TC11 • TC12</strong>). Nơi lưu giữ kỷ yếu thanh xuân,
+          cập nhật hành trình hiện tại và mở ra những cơ hội đồng hành bền vững cho cả khóa.
         </p>
 
-        {/* Dải thông điệp chạy tinh tế ngay phía trên 2 ảnh lớn Hero */}
+        {/* 3. Dải thông điệp chạy: Khuyến khích điểm danh & mời bạn cũ vào nhóm Zalo */}
         <div
-          className="hero-marquee-container relative mx-auto max-w-5xl mb-3.5 sm:mb-4 rounded-2xl border border-amber-300/50 bg-gradient-to-r from-[#003350] via-[#004A73] to-[#003350] p-1.5 sm:p-2 text-white shadow-lg shadow-ueh/15 ring-1 ring-white/10"
+          className="hero-marquee-container relative mx-auto max-w-5xl mb-4 sm:mb-5 rounded-2xl border border-amber-300/50 bg-gradient-to-r from-[#003350] via-[#004A73] to-[#003350] p-1.5 sm:p-2 text-white shadow-lg shadow-ueh/15 ring-1 ring-white/10"
           role="region"
-          aria-label="Thông báo nhận áo kỷ niệm 15 năm"
+          aria-label="Thông báo kết nối cựu sinh viên TCDN4"
         >
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Nút toàn dải chữ chạy -> bấm vào mở ngay tab Đăng ký / Nhận áo */}
             <button
               type="button"
-              onClick={handleRegisterClick}
+              onClick={handleCheckinClick}
               className="group/ticker flex flex-1 min-w-0 items-center gap-2 sm:gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ueh-gold cursor-pointer"
             >
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-ueh-orange to-amber-500 px-2.5 py-1.5 sm:px-3 text-[11px] font-black uppercase tracking-wide text-white shadow-xs">
-                <Shirt size={14} className="shrink-0" />
-                <span className="hidden sm:inline">Áo 15 Năm</span>
+                <Sparkles size={13} className="shrink-0" />
+                <span className="hidden sm:inline">Kết nối TC4</span>
               </span>
 
               <div className="hero-marquee-viewport flex-1 min-w-0 py-0.5">
@@ -138,18 +126,19 @@ export default function Hero() {
                 >
                   <span className="inline-flex shrink-0 items-center gap-4 sm:gap-6 pr-6 sm:pr-10 whitespace-nowrap">
                     <span>
-                      Không thể hội ngộ trực tiếp?{" "}
+                      Tiệc hội ngộ 15 năm (12/12/2026) đã khép lại trọn vẹn yêu thương! Các bạn chưa cập nhật hồ sơ hãy{" "}
                       <strong className="font-extrabold text-ueh-gold">
-                        Vẫn điểm danh để nhận Áo Polo Kỷ Niệm 15 Năm
-                      </strong>{" "}
-                      <span className="text-amber-200/95 font-semibold">(250.000đ • ship tận nơi)</span>
+                        Điểm danh ngay để kết nối cùng cả khóa
+                      </strong>
                     </span>
                     <span className="text-ueh-gold/80 text-xs" aria-hidden="true">✦</span>
                     <span>
-                      Hội ngộ 12/12 tại UEH Cơ sở B hoặc nhận áo từ phương xa —{" "}
-                      <strong className="font-bold text-white underline decoration-ueh-gold/80 underline-offset-4">
-                        Chốt size trước 30/11
-                      </strong>
+                      Cùng mời thêm bạn học cũ{" "}
+                      <strong className="font-bold text-white">TC10 • TC11 • TC12</strong> tham gia{" "}
+                      <strong className="font-extrabold text-ueh-gold underline decoration-ueh-gold/70 underline-offset-4">
+                        Nhóm Zalo TCDN4
+                      </strong>{" "}
+                      để giữ liên lạc lâu dài nhé!
                     </span>
                     <span className="text-ueh-gold/80 text-xs" aria-hidden="true">✦</span>
                   </span>
@@ -159,29 +148,35 @@ export default function Hero() {
                     aria-hidden="true"
                   >
                     <span>
-                      Không thể hội ngộ trực tiếp?{" "}
+                      Tiệc hội ngộ 15 năm (12/12/2026) đã khép lại trọn vẹn yêu thương! Các bạn chưa cập nhật hồ sơ hãy{" "}
                       <strong className="font-extrabold text-ueh-gold">
-                        Vẫn điểm danh để nhận Áo Polo Kỷ Niệm 15 Năm
-                      </strong>{" "}
-                      <span className="text-amber-200/95 font-semibold">(250.000đ • ship tận nơi)</span>
+                        Điểm danh ngay để kết nối cùng cả khóa
+                      </strong>
                     </span>
                     <span className="text-ueh-gold/80 text-xs">✦</span>
                     <span>
-                      Hội ngộ 12/12 tại UEH Cơ sở B hoặc nhận áo từ phương xa —{" "}
-                      <strong className="font-bold text-white underline decoration-ueh-gold/80 underline-offset-4">
-                        Chốt size trước 30/11
-                      </strong>
+                      Cùng mời thêm bạn học cũ{" "}
+                      <strong className="font-bold text-white">TC10 • TC11 • TC12</strong> tham gia{" "}
+                      <strong className="font-extrabold text-ueh-gold underline decoration-ueh-gold/70 underline-offset-4">
+                        Nhóm Zalo TCDN4
+                      </strong>{" "}
+                      để giữ liên lạc lâu dài nhé!
                     </span>
                     <span className="text-ueh-gold/80 text-xs">✦</span>
                   </span>
                 </div>
               </div>
-
-              <span className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/12 border border-white/15 px-3 py-1.5 text-xs font-bold text-ueh-gold transition-colors group-hover/ticker:bg-white/20">
-                <span>Nhận áo ngay</span>
-                <ChevronRight size={14} className="transition-transform group-hover/ticker:translate-x-0.5" />
-              </span>
             </button>
+
+            <a
+              href={ZALO_GROUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:inline-flex shrink-0 items-center gap-1 rounded-xl bg-white/12 border border-white/15 px-3 py-1.5 text-xs font-bold text-ueh-gold transition-colors hover:bg-white/20"
+            >
+              <span>Vào nhóm Zalo</span>
+              <ChevronRight size={14} />
+            </a>
 
             <button
               type="button"
@@ -195,174 +190,110 @@ export default function Hero() {
           </div>
         </div>
 
-        {/* 2. KHU VỰC ẢNH BANNER & ĐỒNG PHỤC (2 CỘT TRÊN DESKTOP, CỘT TRÁI SLIDER 3 ẢNH 3S, CỘT PHẢI BẠN MẪU MẶC ÁO FULL CHIỀU CAO) */}
+        {/* 4. Ảnh lớn tập thể hội ngộ 15 năm tại UEH (ảnh gốc sắc nét) */}
         <div className="relative mx-auto max-w-5xl mb-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
-            
-            {/* Cột trái (8 Cols trên Desktop): Slider 3 ảnh lớn tự động 3s - Bỏ ghi chú chữ, giữ ảnh to sáng rõ */}
-            <div 
-              className="lg:col-span-8 relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 shadow-xl sm:p-2.5 flex flex-col justify-center"
-              onMouseEnter={() => setIsPaused(true)}
-              onMouseLeave={() => setIsPaused(false)}
-            >
-              <div className="relative aspect-[16/9] sm:aspect-[21/11] lg:aspect-[16/10] w-full overflow-hidden rounded-2xl bg-slate-100">
-                {BANNER_SLIDES.map((slide, idx) => (
-                  <div
-                    key={slide.id}
-                    className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-                      idx === currentSlide ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={slide.src}
-                      alt={slide.alt}
-                      className="h-full w-full object-cover object-center"
-                    />
-                  </div>
-                ))}
+          <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 sm:p-3 shadow-xl">
+            <div className="relative aspect-[3/2] w-full overflow-hidden rounded-2xl bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/reunion-15y-hero.jpg"
+                alt="Tập thể TCDN4 - Khóa 33 UEH (TC10, TC11, TC12) trong ngày hội ngộ 15 năm tại Cơ sở B UEH"
+                fetchPriority="high"
+                decoding="async"
+                className="h-full w-full object-cover object-center"
+              />
 
-                {/* Indicator Dots ở góc dưới */}
-                <div className="absolute bottom-3 left-0 right-0 z-30 flex items-center justify-center pointer-events-auto">
-                  <div className="flex items-center gap-2 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20">
-                    {BANNER_SLIDES.map((_, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setCurrentSlide(idx)}
-                        className={`h-2 rounded-full transition-all ${
-                          idx === currentSlide ? "w-6 bg-ueh-orange" : "w-2 bg-white/60 hover:bg-white"
-                        }`}
-                        aria-label={`Slide ${idx + 1}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Cột phải (4 Cols trên Desktop): Slider 2 ảnh áo kỷ niệm tự đổi chậm hơn cột trái - Bo viền đồng điệu */}
-            <div className="hidden lg:flex lg:col-span-4 flex-col justify-between rounded-3xl border border-slate-200/90 bg-white p-2 sm:p-2.5 shadow-xl">
-              <div className="relative flex-1 w-full overflow-hidden rounded-2xl bg-slate-900/5 min-h-[300px]">
-                {SHIRT_SLIDES.map((slide, idx) => (
-                  <div
-                    key={slide.id}
-                    className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-                      idx === currentShirtSlide ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={slide.src}
-                      alt={slide.alt}
-                      className={`h-full w-full object-cover ${slide.posClass} transition-transform duration-500 hover:scale-105`}
-                    />
-                  </div>
-                ))}
-
-                {/* Badge chuyển ảnh nhỏ gọn & Indicator */}
-                <div className="absolute bottom-2.5 left-0 right-0 z-20 flex items-center justify-center">
-                  <div className="flex items-center gap-1.5 bg-black/50 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20">
-                    {SHIRT_SLIDES.map((_, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setCurrentShirtSlide(idx)}
-                        className={`h-1.5 rounded-full transition-all ${
-                          idx === currentShirtSlide ? "w-5 bg-ueh-orange" : "w-1.5 bg-white/60 hover:bg-white"
-                        }`}
-                        aria-label={`Mẫu áo ${idx + 1}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="absolute top-2.5 left-2.5 z-20">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-ueh/90 backdrop-blur-xs px-2.5 py-0.5 text-[10px] font-black text-white shadow-xs">
-                    <Sparkles size={11} className="text-ueh-gold" /> Áo Polo K33
-                  </span>
-                </div>
-              </div>
-
-              <div className="pt-2 px-1">
-                <button
-                  onClick={handleRegisterClick}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-ueh py-3 px-3 text-xs sm:text-sm font-bold text-white hover:bg-ueh-light transition-all shadow-md hover:shadow-lg"
+              {/* Subtle bottom gradient + caption pill + Tải bộ ảnh gốc */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent" />
+              <div className="absolute inset-x-3 bottom-3 sm:inset-x-5 sm:bottom-4 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 border border-white/20 backdrop-blur-md px-3 py-1 text-[11px] sm:text-xs font-bold text-white shadow-sm">
+                  <Sparkles size={12} className="text-ueh-gold shrink-0" />
+                  <span>Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)</span>
+                </span>
+                <a
+                  href={REUNION_DRIVE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-ueh-orange/95 hover:bg-ueh-orange px-3.5 py-1.5 text-[11px] sm:text-xs font-extrabold text-white shadow-md transition-transform hover:scale-103"
                 >
-                  <Shirt size={16} className="text-ueh-gold" />
-                  <span>Đăng ký nhận áo kỷ niệm TC4</span>
-                </button>
+                  <CloudDownload size={13} />
+                  <span>Tải bộ ảnh gốc</span>
+                  <ExternalLink size={12} />
+                </a>
               </div>
             </div>
-
           </div>
         </div>
 
-        {/* Nút bấm Button Điểm danh TC4-ers và Đăng ký gặp mặt 15 năm (To lớn, nổi bật trên Desktop) */}
+        {/* 5. Hai nút bấm chính: Điểm danh để kết nối & Danh bạ TC4-ers */}
         <div className="flex flex-col items-center justify-center gap-3.5 sm:flex-row sm:gap-5 mb-10">
-          {/* Nút 1: Điểm danh TC4-ers (Chính, to lớn, rực rỡ nhất để khuyến khích cập nhật danh bạ) */}
           <button
+            type="button"
             onClick={handleCheckinClick}
-            className="group flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-full bg-ueh px-8 py-3.5 sm:px-10 sm:py-4.5 text-base sm:text-lg font-black text-white shadow-xl shadow-blue-900/30 transition-all hover:bg-ueh-light hover:-translate-y-1 hover:shadow-2xl active:translate-y-0"
+            className="group flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-full bg-ueh px-8 py-3.5 sm:px-10 sm:py-4.5 text-base sm:text-lg font-black text-white shadow-xl shadow-blue-900/30 transition-all hover:bg-ueh-light hover:-translate-y-1 hover:shadow-2xl active:translate-y-0 cursor-pointer"
           >
             <UserCheck size={22} className="text-ueh-gold" />
-            <span>Điểm danh TC4-ers</span>
-            <ChevronRight size={20} className="transition-transform group-hover:translate-x-1.5 text-ueh-gold" />
+            <span>Điểm danh để kết nối</span>
+            <ChevronRight
+              size={20}
+              className="transition-transform group-hover:translate-x-1.5 text-ueh-gold"
+            />
           </button>
 
-          {/* Nút 2: Đăng ký gặp mặt 15 năm (Trang trọng, sắc nét) */}
           <button
-            onClick={handleRegisterClick}
-            className="group flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-full border-2 border-ueh/30 bg-white px-8 py-3.5 sm:px-10 sm:py-4.5 text-base sm:text-lg font-bold text-ueh shadow-md transition-all hover:border-ueh hover:bg-blue-50/50 hover:-translate-y-1 hover:shadow-xl active:translate-y-0"
+            type="button"
+            onClick={() => scrollTo("directory")}
+            className="group flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-full border-2 border-ueh/30 bg-white px-8 py-3.5 sm:px-10 sm:py-4.5 text-base sm:text-lg font-bold text-ueh shadow-md transition-all hover:border-ueh hover:bg-blue-50/50 hover:-translate-y-1 hover:shadow-xl active:translate-y-0 cursor-pointer"
           >
-            <Calendar size={20} className="text-ueh-orange" />
-            <span>Đăng ký Gặp mặt 15 năm</span>
+            <Users size={20} className="text-ueh-orange" />
+            <span>Danh bạ TC4-ers</span>
           </button>
         </div>
 
-        {/* 3. Thẻ thống kê trực tiếp từ danh sách điểm danh & đăng ký */}
+        {/* 6. Thẻ thống kê kết nối toàn khóa */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4 mb-4">
-          {/* Thẻ 1: Số thành viên đã điểm danh */}
           <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
             <div className="text-2xl sm:text-4xl font-black text-ueh">
               {stats.checkedInCount > 0 ? `${stats.checkedInCount} Bạn` : "0 Bạn"}
             </div>
-            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">Số thành viên đã điểm danh</div>
-            <div className="text-[10px] text-slate-400">
-              Hồ sơ TC10 • TC11 • TC12
+            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
+              Thành viên đã điểm danh
             </div>
+            <div className="text-[10px] text-slate-400">Hồ sơ TC10 • TC11 • TC12</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-ueh" />
           </div>
 
-          {/* Thẻ 2: Số người đã đăng ký đi gặp mặt 15 năm */}
           <div className="relative overflow-hidden rounded-2xl border border-orange-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
             <div className="text-2xl sm:text-4xl font-black text-ueh-orange">
               {stats.attendingCount > 0 ? `${stats.attendingCount} Bạn` : "0 Bạn"}
             </div>
-            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">Đăng ký đi gặp mặt 15 năm</div>
-            <div className="text-[10px] text-slate-400">Sẵn sàng hội ngộ trực tiếp</div>
+            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
+              Hội ngộ 15 năm (12/12)
+            </div>
+            <div className="text-[10px] text-slate-400">Trở về giảng đường UEH</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-ueh-orange" />
           </div>
 
-          {/* Thẻ 3: Số người còn độc thân */}
           <div className="relative overflow-hidden rounded-2xl border border-rose-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
             <div className="text-2xl sm:text-4xl font-black text-rose-600">
               {stats.singleCount > 0 ? `${stats.singleCount} Bạn` : "0 Bạn"}
             </div>
-            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">Số người còn độc thân</div>
-            <div className="text-[10px] text-slate-400">Hội độc thân vui tính tìm bạn</div>
+            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
+              Team Độc Thân Vui Tính
+            </div>
+            <div className="text-[10px] text-slate-400">Hội độc thân sáng giá TC4</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-rose-500" />
           </div>
 
-          {/* Thẻ 4: Ghi sẵn 100% người háo hức gặp mặt */}
           <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
-            <div className="text-2xl sm:text-4xl font-black text-emerald-600">100%</div>
-            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">Người háo hức gặp mặt</div>
-            <div className="text-[10px] text-slate-400">
-              Tinh thần TCDN4 luôn rực cháy
+            <div className="text-2xl sm:text-4xl font-black text-emerald-600">15 Năm</div>
+            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
+              2011 – 2026 &amp; Mãi Về Sau
             </div>
+            <div className="text-[10px] text-slate-400">Một lần TCDN4, mãi là gia đình</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-emerald-500" />
           </div>
         </div>
-
       </div>
     </section>
   );
