@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ChevronRight,
   CloudDownload,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
+import { DATA_UPDATED_EVENT } from "@/lib/api";
 
 const ZALO_GROUP_URL = "https://zalo.me/g/yodibu606";
 const REUNION_DRIVE_URL =
@@ -22,6 +23,25 @@ const REUNION_DRIVE_URL =
 export default function Hero() {
   const { user, openLogin, openProfile } = useAuth();
   const [isMarqueePaused, setIsMarqueePaused] = useState(false);
+  const [heroBannerUrl, setHeroBannerUrl] = useState("/images/reunion-15y-hero.jpg");
+  const [driveUrl, setDriveUrl] = useState(REUNION_DRIVE_URL);
+
+  useEffect(() => {
+    const loadHeroYearbook = async () => {
+      try {
+        const res = await fetch(`/api/yearbook?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.success && data.yearbook) {
+          if (data.yearbook.heroBannerUrl) setHeroBannerUrl(data.yearbook.heroBannerUrl);
+          if (data.yearbook.driveUrl) setDriveUrl(data.yearbook.driveUrl);
+        }
+      } catch {}
+    };
+    void loadHeroYearbook();
+    window.addEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
+  }, []);
 
   // Thống kê realtime lấy trực tiếp từ nguồn dữ liệu gốc (AlumniDataProvider -> Supabase DB)
   const { stats } = useAlumniData();
@@ -196,7 +216,7 @@ export default function Hero() {
             <div className="relative aspect-[3/2] w-full overflow-hidden rounded-2xl bg-slate-100">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/images/reunion-15y-hero.jpg"
+                src={heroBannerUrl}
                 alt="Tập thể TCDN4 - Khóa 33 UEH (TC10, TC11, TC12) trong ngày hội ngộ 15 năm tại Cơ sở B UEH"
                 fetchPriority="high"
                 decoding="async"
@@ -211,7 +231,7 @@ export default function Hero() {
                   <span>Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)</span>
                 </span>
                 <a
-                  href={REUNION_DRIVE_URL}
+                  href={driveUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full bg-ueh-orange/95 hover:bg-ueh-orange px-3.5 py-1.5 text-[11px] sm:text-xs font-extrabold text-white shadow-md transition-transform hover:scale-103"

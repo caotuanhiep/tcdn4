@@ -6,6 +6,7 @@ import {
   CloudDownload,
   ExternalLink,
   Film,
+  ImageIcon,
   Loader2,
   Plus,
   Save,
@@ -36,6 +37,8 @@ export default function YearbookPanel() {
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [driveUrl, setDriveUrl] = useState(DEFAULT_DRIVE_URL);
+  const [heroBannerUrl, setHeroBannerUrl] = useState("");
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [savingDrive, setSavingDrive] = useState(false);
 
   const [videos, setVideos] = useState<YearbookVideo[]>([]);
@@ -44,6 +47,7 @@ export default function YearbookPanel() {
   const [videoDesc, setVideoDesc] = useState("");
   const [savingVideo, setSavingVideo] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const bannerInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadYearbook = useCallback(async () => {
@@ -53,6 +57,7 @@ export default function YearbookPanel() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success && data.yearbook) {
         setDriveUrl(data.yearbook.driveUrl || DEFAULT_DRIVE_URL);
+        setHeroBannerUrl(data.yearbook.heroBannerUrl || "");
         setVideos(Array.isArray(data.yearbook.videos) ? data.yearbook.videos : []);
       }
     } catch {
@@ -61,6 +66,34 @@ export default function YearbookPanel() {
       setLoading(false);
     }
   }, [toast]);
+
+  const handleUploadBannerOriginal = async (file: File) => {
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("Ảnh vượt quá 25MB.");
+      return;
+    }
+    setUploadingBanner(true);
+    try {
+      const fd = new FormData();
+      fd.append("kind", "banner");
+      fd.append("file", file);
+      const res = await authFetch("/api/yearbook", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không tải lên được ảnh banner gốc");
+      }
+      setHeroBannerUrl(data.yearbook?.heroBannerUrl || "");
+      broadcastDataUpdate("settings");
+      toast.success("Đã cập nhật Ảnh Banner gốc độ phân giải đầy đủ lên trang chủ!");
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi upload ảnh banner");
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
 
   useEffect(() => {
     void loadYearbook();
@@ -198,6 +231,50 @@ export default function YearbookPanel() {
           Cấu hình link Google Drive bộ ảnh gốc và gắn Video YouTube / MP4 hiển thị ngoài mục{" "}
           <strong>Sổ Kỷ Yếu Họp Mặt 15 Năm</strong> trên trang chủ (chỉ Admin &amp; Ban Liên Lạc thao tác).
         </p>
+      </div>
+
+      {/* 0. Ảnh Banner Lớn Trang Chủ (Upload nguyên gốc không giảm size) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <ImageIcon size={16} className="text-ueh" />
+              <span>Ảnh Banner Lớn Trang Chủ (Giữ nguyên độ phân giải gốc)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Upload trực tiếp file gốc từ máy ảnh / điện thoại (tối đa 25MB) — giữ nguyên 100% độ sắc nét, không nén giảm kích thước.
+            </p>
+          </div>
+          <input
+            ref={bannerInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleUploadBannerOriginal(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={uploadingBanner}
+            onClick={() => bannerInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-ueh-light disabled:opacity-50 cursor-pointer"
+          >
+            {uploadingBanner ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} className="text-ueh-gold" />}
+            <span>{uploadingBanner ? "Đang tải ảnh gốc..." : "Tải ảnh Banner gốc"}</span>
+          </button>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 max-w-xl">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroBannerUrl || "/images/reunion-15y-hero.jpg"}
+            alt="Ảnh Banner Trang Chủ hiện tại"
+            className="aspect-[3/2] w-full object-cover"
+          />
+        </div>
       </div>
 
       {/* 1. Link Google Drive Bộ Ảnh Gốc */}

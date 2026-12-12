@@ -18,12 +18,14 @@ export interface YearbookVideoItem {
 
 export interface YearbookConfig {
   driveUrl: string;
+  heroBannerUrl?: string;
   videos: YearbookVideoItem[];
   updatedAt?: string;
 }
 
 const DEFAULT_YEARBOOK: YearbookConfig = {
   driveUrl: DEFAULT_REUNION_DRIVE_URL,
+  heroBannerUrl: "",
   videos: [],
 };
 
@@ -37,6 +39,7 @@ async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConf
         if (parsed && typeof parsed === "object") {
           return {
             driveUrl: String(parsed.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
+            heroBannerUrl: typeof parsed.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "",
             videos: Array.isArray(parsed.videos) ? parsed.videos : [],
             updatedAt: parsed.updatedAt,
           };
@@ -52,6 +55,7 @@ async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConf
       if (parsed && typeof parsed === "object") {
         return {
           driveUrl: String(parsed.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
+          heroBannerUrl: typeof parsed.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "",
           videos: Array.isArray(parsed.videos) ? parsed.videos : [],
           updatedAt: parsed.updatedAt,
         };
@@ -116,7 +120,54 @@ export async function POST(req: NextRequest) {
 
     if (contentType.includes("multipart/form-data")) {
       const fd = await req.formData();
+      const kind = String(fd.get("kind") || "video").trim().toLowerCase();
       const file = fd.get("file");
+
+      if (kind === "banner") {
+        if (!file || !(file instanceof File)) {
+          return NextResponse.json(
+            { success: false, error: "Vui lòng chọn file ảnh banner gốc" },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+        if (file.size > 25 * 1024 * 1024) {
+          return NextResponse.json(
+            { success: false, error: "Ảnh vượt quá 25MB" },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const filePath = `yearbook/hero-banner-${Date.now()}.${ext}`;
+        const arrayBuffer = await file.arrayBuffer();
+        const { error: upErr } = await supabase.storage
+          .from(BUCKET_NAME)
+          .upload(filePath, Buffer.from(arrayBuffer), {
+            contentType: file.type || "image/jpeg",
+            upsert: false,
+            cacheControl: "3600",
+          });
+        if (upErr) {
+          return NextResponse.json(
+            { success: false, error: `Lỗi tải ảnh banner lên Cloud: ${upErr.message}` },
+            { status: 500, headers: NO_CACHE_HEADERS }
+          );
+        }
+        const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(filePath);
+        const next: YearbookConfig = {
+          ...current,
+          heroBannerUrl: pub.publicUrl,
+          updatedAt: new Date().toISOString(),
+        };
+        const saved = await saveYearbookCloud(next, supabase);
+        if (!saved.ok) {
+          return NextResponse.json(
+            { success: false, error: `Không lưu được ảnh banner: ${saved.error}` },
+            { status: 500, headers: NO_CACHE_HEADERS }
+          );
+        }
+        return NextResponse.json({ success: true, yearbook: next }, { headers: NO_CACHE_HEADERS });
+      }
+
       title = String(fd.get("title") || "").trim();
       description = String(fd.get("description") || "").trim();
 
@@ -219,6 +270,10 @@ export async function PUT(req: NextRequest) {
         typeof body?.driveUrl === "string" && body.driveUrl.trim()
           ? body.driveUrl.trim()
           : current.driveUrl || DEFAULT_REUNION_DRIVE_URL,
+      heroBannerUrl:
+        typeof body?.heroBannerUrl === "string"
+          ? body.heroBannerUrl.trim()
+          : current.heroBannerUrl || "",
       videos: Array.isArray(body?.videos) ? body.videos : current.videos,
       updatedAt: new Date().toISOString(),
     };
