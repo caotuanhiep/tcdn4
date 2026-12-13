@@ -16,20 +16,91 @@ export interface YearbookVideoItem {
   createdAt: string;
 }
 
+export interface HeroBannerSlide {
+  id: string;
+  type: "image" | "video";
+  url: string;
+  caption?: string;
+}
+
 export interface YearbookConfig {
   driveUrl: string;
   heroBannerUrl?: string;
+  heroSlides?: HeroBannerSlide[];
   videos: YearbookVideoItem[];
   updatedAt?: string;
 }
 
+const DEFAULT_HERO_CAPTION = "Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)";
+
 const DEFAULT_YEARBOOK: YearbookConfig = {
   driveUrl: DEFAULT_REUNION_DRIVE_URL,
   heroBannerUrl: "",
+  heroSlides: [],
   videos: [],
 };
 
+function normalizeHeroSlides(raw: unknown, fallbackBannerUrl?: string): HeroBannerSlide[] {
+  const cleaned: HeroBannerSlide[] = [];
+  const seenIds = new Set<string>();
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!item || typeof item !== "object") continue;
+      const type = (item as any).type === "video" ? "video" : "image";
+      const url = String((item as any).url || "").trim();
+      if (!url) continue;
+      const rawId = String((item as any).id || "").trim();
+      const id = rawId || `hero-${type}-${cleaned.length + 1}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const caption = String((item as any).caption || "").trim();
+      cleaned.push({
+        id,
+        type,
+        url,
+        ...(caption ? { caption } : {}),
+      });
+    }
+  }
+
+  if (cleaned.length === 0 && fallbackBannerUrl && fallbackBannerUrl.trim()) {
+    cleaned.push({
+      id: "hero-img-1",
+      type: "image",
+      url: fallbackBannerUrl.trim(),
+      caption: DEFAULT_HERO_CAPTION,
+    });
+  }
+
+  return cleaned;
+}
+
+function parseYearbookConfig(parsed: any): YearbookConfig {
+  const heroBannerUrl = typeof parsed?.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "";
+  const heroSlides = normalizeHeroSlides(parsed?.heroSlides, heroBannerUrl);
+  const firstImage = heroSlides.find((s) => s.type === "image");
+  return {
+    driveUrl: String(parsed?.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
+    heroBannerUrl: firstImage?.url || heroBannerUrl,
+    heroSlides,
+    videos: Array.isArray(parsed?.videos) ? parsed.videos : [],
+    updatedAt: parsed?.updatedAt,
+  };
+}
+
 async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConfig> {
+  // Ưu tiên tải trực tiếp qua Supabase SDK để tránh CDN trả bản JSON cache cũ khi upload liên tiếp
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(YEARBOOK_STORAGE_PATH);
+    if (!error && data) {
+      const parsed = JSON.parse(await data.text());
+      if (parsed && typeof parsed === "object") {
+        return parseYearbookConfig(parsed);
+      }
+    }
+  } catch {}
+
   try {
     const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(YEARBOOK_STORAGE_PATH);
     if (pub?.publicUrl) {
@@ -37,28 +108,8 @@ async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConf
       if (res.ok) {
         const parsed = JSON.parse(await res.text());
         if (parsed && typeof parsed === "object") {
-          return {
-            driveUrl: String(parsed.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
-            heroBannerUrl: typeof parsed.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "",
-            videos: Array.isArray(parsed.videos) ? parsed.videos : [],
-            updatedAt: parsed.updatedAt,
-          };
+          return parseYearbookConfig(parsed);
         }
-      }
-    }
-  } catch {}
-
-  try {
-    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(YEARBOOK_STORAGE_PATH);
-    if (!error && data) {
-      const parsed = JSON.parse(await data.text());
-      if (parsed && typeof parsed === "object") {
-        return {
-          driveUrl: String(parsed.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
-          heroBannerUrl: typeof parsed.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "",
-          videos: Array.isArray(parsed.videos) ? parsed.videos : [],
-          updatedAt: parsed.updatedAt,
-        };
       }
     }
   } catch {}
@@ -123,49 +174,70 @@ export async function POST(req: NextRequest) {
       const kind = String(fd.get("kind") || "video").trim().toLowerCase();
       const file = fd.get("file");
 
-      if (kind === "banner") {
+      if (kind === "banner" || kind === "hero-slide") {
+        const slotId = String(fd.get("slotId") || "hero-img-1").trim() || "hero-img-1";
+        const mediaType = String(fd.get("mediaType") || "image").trim() === "video" ? "video" : "image";
+        const caption = String(fd.get("caption") || "").trim();
+        const maxBytes = mediaType === "video" ? 50 * 1024 * 1024 : 25 * 1024 * 1024;
+
         if (!file || !(file instanceof File)) {
           return NextResponse.json(
-            { success: false, error: "Vui lòng chọn file ảnh banner gốc" },
+            { success: false, error: mediaType === "video" ? "Vui lòng chọn file video" : "Vui lòng chọn file ảnh banner gốc" },
             { status: 400, headers: NO_CACHE_HEADERS }
           );
         }
-        if (file.size > 25 * 1024 * 1024) {
+        if (file.size > maxBytes) {
           return NextResponse.json(
-            { success: false, error: "Ảnh vượt quá 25MB" },
+            { success: false, error: mediaType === "video" ? "Video vượt quá 50MB" : "Ảnh vượt quá 25MB" },
             { status: 400, headers: NO_CACHE_HEADERS }
           );
         }
-        const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
-        const filePath = `yearbook/hero-banner-${Date.now()}.${ext}`;
+        const defaultExt = mediaType === "video" ? "mp4" : "jpg";
+        const ext = (file.name.split(".").pop() || defaultExt).toLowerCase().replace(/[^a-z0-9]/g, "") || defaultExt;
+        const safeSlot = slotId.replace(/[^a-z0-9_-]/gi, "") || "hero";
+        const filePath = `yearbook/${safeSlot}-${Date.now()}.${ext}`;
         const arrayBuffer = await file.arrayBuffer();
         const { error: upErr } = await supabase.storage
           .from(BUCKET_NAME)
           .upload(filePath, Buffer.from(arrayBuffer), {
-            contentType: file.type || "image/jpeg",
+            contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
             upsert: false,
             cacheControl: "3600",
           });
         if (upErr) {
           return NextResponse.json(
-            { success: false, error: `Lỗi tải ảnh banner lên Cloud: ${upErr.message}` },
+            { success: false, error: `Lỗi tải file lên Cloud: ${upErr.message}` },
             { status: 500, headers: NO_CACHE_HEADERS }
           );
         }
         const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(filePath);
+        const currentSlides = normalizeHeroSlides(current.heroSlides, current.heroBannerUrl);
+        const existingIdx = currentSlides.findIndex((s) => s.id === slotId);
+        const updatedSlide: HeroBannerSlide = {
+          id: slotId,
+          type: mediaType,
+          url: pub.publicUrl,
+          ...(caption ? { caption } : existingIdx >= 0 && currentSlides[existingIdx].caption ? { caption: currentSlides[existingIdx].caption } : {}),
+        };
+        const nextSlides =
+          existingIdx >= 0
+            ? currentSlides.map((s, idx) => (idx === existingIdx ? updatedSlide : s))
+            : [...currentSlides, updatedSlide];
+        const firstImg = nextSlides.find((s) => s.type === "image");
         const next: YearbookConfig = {
           ...current,
-          heroBannerUrl: pub.publicUrl,
+          heroBannerUrl: firstImg?.url || current.heroBannerUrl || "",
+          heroSlides: nextSlides,
           updatedAt: new Date().toISOString(),
         };
         const saved = await saveYearbookCloud(next, supabase);
         if (!saved.ok) {
           return NextResponse.json(
-            { success: false, error: `Không lưu được ảnh banner: ${saved.error}` },
+            { success: false, error: `Không lưu được cấu hình Banner: ${saved.error}` },
             { status: 500, headers: NO_CACHE_HEADERS }
           );
         }
-        return NextResponse.json({ success: true, yearbook: next }, { headers: NO_CACHE_HEADERS });
+        return NextResponse.json({ success: true, yearbook: next, slide: updatedSlide }, { headers: NO_CACHE_HEADERS });
       }
 
       title = String(fd.get("title") || "").trim();
@@ -207,6 +279,40 @@ export async function POST(req: NextRequest) {
       if (!title) title = file.name.replace(/\.[^.]+$/, "");
     } else {
       const body = await req.json();
+
+      // Cấp Signed Upload URL để trình duyệt upload thẳng file dung lượng lớn (ảnh gốc 25MB / video 50MB) lên Supabase Storage, bỏ qua giới hạn 4.5MB của Vercel
+      if (body?.action === "sign-hero-upload") {
+        const slotId = String(body?.slotId || "hero-img-1").trim().replace(/[^a-z0-9_-]/gi, "") || "hero";
+        const mediaType = body?.mediaType === "video" ? "video" : "image";
+        const fileName = String(body?.fileName || (mediaType === "video" ? "video.mp4" : "banner.jpg"));
+        const defaultExt = mediaType === "video" ? "mp4" : "jpg";
+        const ext = (fileName.split(".").pop() || defaultExt).toLowerCase().replace(/[^a-z0-9]/g, "") || defaultExt;
+        const filePath = `yearbook/${slotId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+
+        const { data: signed, error: signErr } = await supabase.storage
+          .from(BUCKET_NAME)
+          .createSignedUploadUrl(filePath);
+
+        if (signErr || !signed?.signedUrl) {
+          return NextResponse.json(
+            { success: false, error: signErr?.message || "Không tạo được phiên tải lên Cloud" },
+            { status: 500, headers: NO_CACHE_HEADERS }
+          );
+        }
+
+        const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(filePath);
+        return NextResponse.json(
+          {
+            success: true,
+            path: signed.path || filePath,
+            token: signed.token,
+            signedUrl: signed.signedUrl,
+            publicUrl: pub.publicUrl,
+          },
+          { headers: NO_CACHE_HEADERS }
+        );
+      }
+
       title = String(body?.title || "").trim() || "Video Kỷ Niệm Hội Ngộ 15 Năm TCDN4";
       url = String(body?.url || "").trim();
       description = String(body?.description || "").trim();
@@ -265,15 +371,24 @@ export async function PUT(req: NextRequest) {
     const supabase = getServerSupabase(req);
     const current = await loadYearbookCloud(supabase);
 
+    const hasIncomingSlides = Array.isArray(body?.heroSlides);
+    const nextHeroSlides = hasIncomingSlides
+      ? normalizeHeroSlides(body.heroSlides)
+      : normalizeHeroSlides(current.heroSlides, current.heroBannerUrl);
+    const firstImageSlide = nextHeroSlides.find((s) => s.type === "image");
+
     const next: YearbookConfig = {
       driveUrl:
         typeof body?.driveUrl === "string" && body.driveUrl.trim()
           ? body.driveUrl.trim()
           : current.driveUrl || DEFAULT_REUNION_DRIVE_URL,
       heroBannerUrl:
-        typeof body?.heroBannerUrl === "string"
-          ? body.heroBannerUrl.trim()
-          : current.heroBannerUrl || "",
+        hasIncomingSlides
+          ? firstImageSlide?.url || ""
+          : typeof body?.heroBannerUrl === "string"
+            ? body.heroBannerUrl.trim()
+            : current.heroBannerUrl || "",
+      heroSlides: nextHeroSlides,
       videos: Array.isArray(body?.videos) ? body.videos : current.videos,
       updatedAt: new Date().toISOString(),
     };

@@ -1,30 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChevronLeft,
   ChevronRight,
   CloudDownload,
   ExternalLink,
+  Film,
   Pause,
   Play,
   Quote,
   Sparkles,
   UserCheck,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
 import { DATA_UPDATED_EVENT } from "@/lib/api";
+import { extractYouTubeId } from "@/lib/stage";
 
 const ZALO_GROUP_URL = "https://zalo.me/g/yodibu606";
 const REUNION_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
+const DEFAULT_HERO_CAPTION = "Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)";
+const IMAGE_SLIDE_INTERVAL_MS = 5500;
+const YOUTUBE_SLIDE_INTERVAL_MS = 18000;
+const VIDEO_MAX_FALLBACK_MS = 45000;
+
+interface HeroBannerSlide {
+  id: string;
+  type: "image" | "video";
+  url: string;
+  caption?: string;
+}
+
+const DEFAULT_HERO_SLIDES: HeroBannerSlide[] = [
+  {
+    id: "hero-img-1",
+    type: "image",
+    url: "/images/reunion-15y-hero.jpg",
+    caption: DEFAULT_HERO_CAPTION,
+  },
+];
 
 export default function Hero() {
   const { user, openLogin, openProfile } = useAuth();
   const [isMarqueePaused, setIsMarqueePaused] = useState(false);
-  const [heroBannerUrl, setHeroBannerUrl] = useState("/images/reunion-15y-hero.jpg");
+  const [heroSlides, setHeroSlides] = useState<HeroBannerSlide[]>(DEFAULT_HERO_SLIDES);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [isVideoMuted, setIsVideoMuted] = useState(true); // Video luôn tắt tiếng mặc định
   const [driveUrl, setDriveUrl] = useState(REUNION_DRIVE_URL);
+  const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
+  const isVideoMutedRef = useRef(true);
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     const loadHeroYearbook = async () => {
@@ -33,7 +63,23 @@ export default function Hero() {
         if (!res.ok) return;
         const data = await res.json();
         if (data?.success && data.yearbook) {
-          if (data.yearbook.heroBannerUrl) setHeroBannerUrl(data.yearbook.heroBannerUrl);
+          const incomingSlides: HeroBannerSlide[] = Array.isArray(data.yearbook.heroSlides)
+            ? data.yearbook.heroSlides.filter((s: any) => s && typeof s.url === "string" && s.url.trim())
+            : [];
+          if (incomingSlides.length > 0) {
+            setHeroSlides(incomingSlides);
+            setActiveSlideIdx((prev) => (prev >= incomingSlides.length ? 0 : prev));
+          } else if (data.yearbook.heroBannerUrl) {
+            setHeroSlides([
+              {
+                id: "hero-img-1",
+                type: "image",
+                url: data.yearbook.heroBannerUrl,
+                caption: DEFAULT_HERO_CAPTION,
+              },
+            ]);
+            setActiveSlideIdx(0);
+          }
           if (data.yearbook.driveUrl) setDriveUrl(data.yearbook.driveUrl);
         }
       } catch {}
@@ -42,6 +88,69 @@ export default function Hero() {
     window.addEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
     return () => window.removeEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
   }, []);
+
+  const totalSlides = heroSlides.length;
+  const safeSlideIdx = totalSlides > 0 ? activeSlideIdx % totalSlides : 0;
+  const currentSlide = heroSlides[safeSlideIdx] || DEFAULT_HERO_SLIDES[0];
+
+  const goToNextSlide = useCallback(() => {
+    if (totalSlides <= 1) return;
+    setActiveSlideIdx((prev) => (prev + 1) % totalSlides);
+  }, [totalSlides]);
+
+  const goToPrevSlide = useCallback(() => {
+    if (totalSlides <= 1) return;
+    setActiveSlideIdx((prev) => (prev - 1 + totalSlides) % totalSlides);
+  }, [totalSlides]);
+
+  // Đồng bộ bật/tắt tiếng video mà không reset thời điểm đang phát
+  useEffect(() => {
+    isVideoMutedRef.current = isVideoMuted;
+    for (const slide of heroSlides) {
+      if (slide.type !== "video") continue;
+      const vidEl = videoRefs.current[slide.id];
+      if (vidEl) vidEl.muted = isVideoMuted;
+    }
+  }, [heroSlides, isVideoMuted]);
+
+  // Tự động phát video từ đầu khi slide video đang hiện, và tạm dừng khi xoay sang slide khác
+  useEffect(() => {
+    for (const slide of heroSlides) {
+      if (slide.type !== "video") continue;
+      const vidEl = videoRefs.current[slide.id];
+      if (!vidEl) continue;
+      vidEl.muted = isVideoMutedRef.current;
+      if (slide.id === currentSlide.id) {
+        vidEl.currentTime = 0;
+        const playPromise = vidEl.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {
+            vidEl.muted = true;
+            isVideoMutedRef.current = true;
+            setIsVideoMuted(true);
+            vidEl.play().catch(() => {});
+          });
+        }
+      } else {
+        vidEl.pause();
+      }
+    }
+  }, [currentSlide.id, heroSlides]);
+
+  // Tự động xoay vòng slide: ảnh 5.5s, video YouTube 18s, video trực tiếp chuyển ngay khi phát xong (có fallback 45s)
+  useEffect(() => {
+    if (totalSlides <= 1) return;
+    if (currentSlide.type === "image") {
+      const timer = window.setTimeout(goToNextSlide, IMAGE_SLIDE_INTERVAL_MS);
+      return () => window.clearTimeout(timer);
+    }
+    const isYt = Boolean(extractYouTubeId(currentSlide.url));
+    const timer = window.setTimeout(
+      goToNextSlide,
+      isYt ? YOUTUBE_SLIDE_INTERVAL_MS : VIDEO_MAX_FALLBACK_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [currentSlide.id, currentSlide.type, currentSlide.url, goToNextSlide, totalSlides]);
 
   // Thống kê realtime lấy trực tiếp từ nguồn dữ liệu gốc (AlumniDataProvider -> Supabase DB)
   const { stats } = useAlumniData();
@@ -210,25 +319,165 @@ export default function Hero() {
           </div>
         </div>
 
-        {/* 4. Ảnh lớn tập thể hội ngộ 15 năm tại UEH (ảnh gốc sắc nét) */}
+        {/* 4. Slide Banner Lớn (tối đa 3 Ảnh gốc + 1 Video tắt tiếng mặc định, tự động xoay vòng) */}
         <div className="relative mx-auto max-w-5xl mb-8">
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 sm:p-3 shadow-xl">
-            <div className="relative aspect-[3/2] w-full overflow-hidden rounded-2xl bg-slate-100">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={heroBannerUrl}
-                alt="Tập thể TCDN4 - Khóa 33 UEH (TC10, TC11, TC12) trong ngày hội ngộ 15 năm tại Cơ sở B UEH"
-                fetchPriority="high"
-                decoding="async"
-                className="h-full w-full object-cover object-center"
-              />
+          <div className="group/banner relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 sm:p-3 shadow-xl">
+            <div
+              className="relative aspect-[3/2] w-full overflow-hidden rounded-2xl bg-slate-900 select-none"
+              onTouchStart={(e) => {
+                touchStartXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartXRef.current === null || totalSlides <= 1) return;
+                const delta = (e.changedTouches[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
+                touchStartXRef.current = null;
+                if (Math.abs(delta) > 40) {
+                  if (delta < 0) goToNextSlide();
+                  else goToPrevSlide();
+                }
+              }}
+            >
+              {heroSlides.map((slide, idx) => {
+                const isActive = idx === safeSlideIdx;
+                const ytId = slide.type === "video" ? extractYouTubeId(slide.url) : null;
+
+                return (
+                  <div
+                    key={slide.id}
+                    aria-hidden={!isActive}
+                    className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                      isActive ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+                    }`}
+                  >
+                    {slide.type === "image" ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={slide.url}
+                        alt={slide.caption || "Tập thể TCDN4 - Khóa 33 UEH trong ngày hội ngộ 15 năm"}
+                        fetchPriority={idx === 0 ? "high" : "auto"}
+                        decoding="async"
+                        className="h-full w-full object-cover object-center"
+                      />
+                    ) : ytId ? (
+                      isActive ? (
+                        <iframe
+                          key={`${slide.id}-${isVideoMuted ? "m" : "u"}`}
+                          src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=${isVideoMuted ? 1 : 0}&playsinline=1&rel=0&modestbranding=1`}
+                          title={slide.caption || "Video Banner Hội ngộ 15 Năm TCDN4"}
+                          allow="autoplay; encrypted-media; fullscreen"
+                          allowFullScreen
+                          className="h-full w-full border-0 bg-black"
+                        />
+                      ) : null
+                    ) : (
+                      <video
+                        ref={(el) => {
+                          videoRefs.current[slide.id] = el;
+                        }}
+                        src={slide.url}
+                        muted={isVideoMuted}
+                        playsInline
+                        preload="metadata"
+                        loop={totalSlides <= 1}
+                        onEnded={() => {
+                          if (totalSlides > 1) goToNextSlide();
+                        }}
+                        onError={() => {
+                          if (totalSlides > 1 && isActive) {
+                            window.setTimeout(goToNextSlide, 2000);
+                          }
+                        }}
+                        className="h-full w-full object-cover object-center bg-black"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Thanh chỉ báo slide (góc trên bên trái) khi có từ 2 slide trở lên */}
+              {totalSlides > 1 && (
+                <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-2.5 py-1.5 shadow-sm">
+                  {heroSlides.map((slide, idx) => {
+                    const isActive = idx === safeSlideIdx;
+                    return (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        onClick={() => setActiveSlideIdx(idx)}
+                        aria-label={`Chuyển sang slide ${idx + 1}${slide.type === "video" ? " (Video)" : ""}`}
+                        className={`inline-flex items-center justify-center rounded-full transition-all cursor-pointer ${
+                          slide.type === "video"
+                            ? isActive
+                              ? "h-5 px-2 bg-ueh-orange text-white text-[10px] font-bold gap-1"
+                              : "h-5 w-5 bg-white/25 text-white/90 hover:bg-white/40"
+                            : isActive
+                              ? "h-2 w-6 bg-ueh-gold"
+                              : "h-2 w-2 bg-white/55 hover:bg-white/85"
+                        }`}
+                      >
+                        {slide.type === "video" && (
+                          <>
+                            <Film size={10} />
+                            {isActive && <span>Video</span>}
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Nút bật / tắt tiếng khi đang hiển thị Video slide (mặc định tắt tiếng) */}
+              {currentSlide.type === "video" && (
+                <button
+                  type="button"
+                  onClick={() => setIsVideoMuted((prev) => !prev)}
+                  aria-label={isVideoMuted ? "Bật âm thanh video" : "Tắt âm thanh video"}
+                  title={isVideoMuted ? "Bật âm thanh video" : "Tắt âm thanh video"}
+                  className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 hover:bg-slate-950/85 border border-white/20 backdrop-blur-md px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition-colors cursor-pointer"
+                >
+                  {isVideoMuted ? (
+                    <>
+                      <VolumeX size={13} className="text-ueh-gold" />
+                      <span className="hidden sm:inline">Đang tắt tiếng</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 size={13} className="text-emerald-400" />
+                      <span className="hidden sm:inline">Đang bật tiếng</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {/* Nút chuyển trái / phải khi có từ 2 slide trở lên */}
+              {totalSlides > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={goToPrevSlide}
+                    aria-label="Slide trước"
+                    className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-slate-950/45 hover:bg-slate-950/75 border border-white/20 text-white backdrop-blur-md shadow-md transition-all opacity-80 sm:opacity-0 sm:group-hover/banner:opacity-100 focus:opacity-100 cursor-pointer"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToNextSlide}
+                    aria-label="Slide tiếp theo"
+                    className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-slate-950/45 hover:bg-slate-950/75 border border-white/20 text-white backdrop-blur-md shadow-md transition-all opacity-80 sm:opacity-0 sm:group-hover/banner:opacity-100 focus:opacity-100 cursor-pointer"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              )}
 
               {/* Subtle bottom gradient + caption pill + Tải bộ ảnh gốc */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent" />
-              <div className="absolute inset-x-3 bottom-3 sm:inset-x-5 sm:bottom-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-15 h-24 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent" />
+              <div className="absolute inset-x-3 bottom-3 sm:inset-x-5 sm:bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/65 border border-white/20 backdrop-blur-md px-3 py-1 text-[11px] sm:text-xs font-bold text-white shadow-sm">
                   <Sparkles size={12} className="text-ueh-gold shrink-0" />
-                  <span>Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)</span>
+                  <span>{currentSlide.caption || DEFAULT_HERO_CAPTION}</span>
                 </span>
                 <a
                   href={driveUrl}
