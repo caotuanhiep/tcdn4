@@ -126,18 +126,7 @@ async function compressImage(file: File, maxWidth = 1920, maxHeight = 1920, qual
 
 export default function ImagesPanel() {
   const toast = useToast();
-  const [items, setItems] = useState<any[]>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch {}
-    }
-    return [];
-  });
+  const [items, setItems] = useState<any[]>([]);
   const [taxonomy, setTaxonomy] = useState<GalleryTaxonomy>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -182,6 +171,12 @@ export default function ImagesPanel() {
   const load = useCallback(async () => {
     const list: any[] = [];
     const seenIds = new Set<string>();
+    const seenUrls = new Set<string>();
+
+    // Dọn cache localStorage cũ để triệt tiêu hoàn toàn ảnh nhân bản / ảnh không phải Supabase
+    try {
+      localStorage.removeItem(MEMORIES_STORAGE_KEY);
+    } catch {}
 
     let currentTax = DEFAULT_TAXONOMY;
     let localTax: (GalleryTaxonomy & { updatedAt?: number }) | null = null;
@@ -199,15 +194,14 @@ export default function ImagesPanel() {
       }
     } catch {}
 
-    // 2. Tải ảnh & taxonomy từ API Cloud (/api/gallery)
+    // 2. Chỉ tải ảnh trực tiếp từ Supabase Cloud (/api/gallery) — Nguồn chân lý duy nhất, khử trùng theo ID & URL
     try {
-      const res = await fetch("/api/gallery", { cache: "no-store" });
+      const res = await fetch(`/api/gallery?t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data.taxonomy && Array.isArray(data.taxonomy.topics) && data.taxonomy.topics.length > 0) {
           const serverUpdated = data.taxonomy.updatedAt || 0;
           const localUpdated = localTax?.updatedAt || 0;
-          // Chỉ ghi đè từ server nếu server có thời gian cập nhật mới hơn hoặc local chưa có
           if (serverUpdated >= localUpdated || !localTax) {
             currentTax = data.taxonomy;
             setTaxonomy(data.taxonomy);
@@ -218,12 +212,17 @@ export default function ImagesPanel() {
         }
         if (data.photos && Array.isArray(data.photos)) {
           data.photos.forEach((p: any) => {
+            const imgUrl = String(p.imgSrc || p.image_url || "").trim();
+            if (!imgUrl) return;
+            const normUrl = imgUrl.split("?")[0].toLowerCase();
+            if ((p.id && seenIds.has(p.id)) || seenUrls.has(normUrl)) return;
+
             const topic = resolveTopic(p.topic || p.category, currentTax.topics);
             const defaultAlbum = currentTax.albumsMap[topic]?.[0] || "Ảnh chung";
             const alb = (p.album || p.subTopic || defaultAlbum).trim();
             list.push({
               id: p.id,
-              image_url: p.imgSrc || p.image_url,
+              image_url: imgUrl,
               user_id: p.uploader || "Ban liên lạc (Admin)",
               is_pinned: !!p.isPinned,
               created_at: p.createdAt ? new Date(p.createdAt).toISOString() : new Date().toISOString(),
@@ -236,7 +235,8 @@ export default function ImagesPanel() {
               likes: typeof p.likes === "number" ? p.likes : 0,
               source: "supabase",
             });
-            seenIds.add(p.id);
+            if (p.id) seenIds.add(p.id);
+            seenUrls.add(normUrl);
           });
         }
       }
@@ -244,45 +244,12 @@ export default function ImagesPanel() {
       console.warn("Lỗi tải ảnh từ /api/gallery:", err);
     }
 
-    // 3. Kết hợp với ảnh trong localStorage nếu có
-    try {
-      const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((p: any) => {
-            if (!seenIds.has(p.id)) {
-              const topic = resolveTopic(p.topic || p.category, currentTax.topics);
-              const defaultAlbum = currentTax.albumsMap[topic]?.[0] || "Ảnh chung";
-              const alb = (p.album || p.subTopic || defaultAlbum).trim();
-              list.push({
-                id: p.id,
-                image_url: p.imgSrc || p.image_url,
-                user_id: p.uploader || "Thành viên",
-                is_pinned: !!p.isPinned,
-                created_at: p.createdAt ? new Date(p.createdAt).toISOString() : new Date().toISOString(),
-                title: p.title || "Ảnh kỷ niệm",
-                topic: topic,
-                category: topic,
-                album: alb,
-                subTopic: alb,
-                source: "memories",
-              });
-              seenIds.add(p.id);
-            }
-          });
-        }
-      }
-    } catch {}
-
-    if (list.length > 0) {
-      list.sort((a, b) => {
-        if (a.is_pinned && !b.is_pinned) return -1;
-        if (!a.is_pinned && b.is_pinned) return 1;
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      });
-      setItems(list);
-    }
+    list.sort((a, b) => {
+      if (a.is_pinned && !b.is_pinned) return -1;
+      if (!a.is_pinned && b.is_pinned) return 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+    setItems(list);
   }, []);
 
   useEffect(() => {
@@ -353,9 +320,6 @@ export default function ImagesPanel() {
     setTaxonomy(taxWithTimestamp);
     try {
       localStorage.setItem(TAXONOMY_STORAGE_KEY, JSON.stringify(taxWithTimestamp));
-      if (options?.updatedItems) {
-        localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(options.updatedItems));
-      }
     } catch {}
 
     try {
@@ -407,7 +371,6 @@ export default function ImagesPanel() {
             source: "supabase",
           }));
           setItems(synced);
-          localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(synced));
         }
       }
     } catch (err) {
@@ -687,15 +650,13 @@ export default function ImagesPanel() {
           throw new Error("Không có ảnh nào được tải lên thành công.");
         }
 
-        // Đồng bộ vào memories gallery localStorage
+        setItems((prev) => {
+          const seen = new Set(addedItems.map((x) => x.id));
+          return [...addedItems, ...prev.filter((x) => !seen.has(x.id))];
+        });
         try {
-          const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-          const list = stored ? JSON.parse(stored) : [];
-          localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify([...addedItems, ...list]));
           window.dispatchEvent(new Event("tcdn4_memories_updated"));
         } catch {}
-
-        setItems((prev) => [...addedItems, ...prev]);
         setSelectedFiles([]);
         setPreviewUrls([]);
         setPhotoTitle("");
@@ -737,13 +698,16 @@ export default function ImagesPanel() {
         isPinned: false,
       };
 
-      try {
-        await fetch("/api/gallery", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "add", photo: newPhotoObj }),
-        });
-      } catch {}
+      const urlRes = await fetch("/api/gallery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add", photo: newPhotoObj }),
+      });
+      const urlData = await urlRes.json().catch(() => null);
+      if (!urlRes.ok || !urlData?.success) {
+        toast.error(urlData?.error || "Không lưu được link ảnh lên Supabase Cloud");
+        return;
+      }
 
       const newItem = {
         id: newId,
@@ -759,7 +723,7 @@ export default function ImagesPanel() {
         source: "supabase",
       };
 
-      setItems([newItem, ...items]);
+      setItems((prev) => [newItem, ...prev.filter((x) => x.id !== newId)]);
       setUploadUrl("");
       setPhotoTitle("");
       setIsCustomTopic(false);
@@ -769,14 +733,10 @@ export default function ImagesPanel() {
       setIsUploading(false);
 
       try {
-        const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-        const list = stored ? JSON.parse(stored) : [];
-        list.unshift(newPhotoObj);
-        localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(list));
         window.dispatchEvent(new Event("tcdn4_memories_updated"));
       } catch {}
 
-      toast.success(`Đã thêm ảnh vào bộ ảnh "${finalAlbum}" thành công!`);
+      toast.success(`Đã lưu ảnh lên Supabase Cloud vào bộ ảnh "${finalAlbum}"!`);
     }
   };
 
@@ -804,17 +764,6 @@ export default function ImagesPanel() {
     }
 
     try {
-      const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-      const list = stored ? JSON.parse(stored) : [];
-      if (Array.isArray(list)) {
-        const nextMemories = list.map((p: any) =>
-          p.id === it.id ? { ...p, isPinned: nextPinned, is_pinned: nextPinned, pinnedAt } : p
-        );
-        localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(nextMemories));
-      }
-    } catch {}
-
-    try {
       window.dispatchEvent(new Event("tcdn4_memories_updated"));
     } catch {}
 
@@ -823,24 +772,18 @@ export default function ImagesPanel() {
 
   const remove = async (it: any) => {
     if (!window.confirm("Bạn có chắc chắn muốn xóa ảnh này khỏi thư viện?")) return;
-    const updated = items.filter((x) => x.id !== it.id);
-    setItems(updated);
+    const prevItems = items;
+    setItems(items.filter((x) => x.id !== it.id));
 
     try {
-      await fetch(`/api/gallery?id=${it.id}`, { method: "DELETE" });
-    } catch {}
-
-    try {
-      const stored = localStorage.getItem(MEMORIES_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          const nextMemories = parsed.filter((p: any) => p.id !== it.id);
-          localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(nextMemories));
-          window.dispatchEvent(new Event("tcdn4_memories_updated"));
-        }
-      }
-    } catch {}
+      const res = await fetch(`/api/gallery?id=${encodeURIComponent(it.id)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      window.dispatchEvent(new Event("tcdn4_memories_updated"));
+    } catch (err: any) {
+      setItems(prevItems);
+      toast.error(`Xóa ảnh thất bại: ${err?.message || "Lỗi máy chủ"}`);
+      return;
+    }
 
     toast.success("Đã xóa ảnh thành công.");
   };

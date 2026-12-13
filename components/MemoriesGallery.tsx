@@ -244,10 +244,16 @@ export default function MemoriesGallery() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Tải danh sách ảnh và cấu trúc taxonomy từ Supabase Cloud và cache localStorage
+  // Tải danh sách ảnh và cấu trúc taxonomy trực tiếp từ Supabase Cloud (Nguồn chân lý duy nhất — không trộn localStorage)
   const loadStoredPhotos = useCallback(async () => {
     const list: AlbumPhoto[] = [];
     const seenIds = new Set<string>();
+    const seenUrls = new Set<string>();
+
+    // Xóa cache ảnh localStorage cũ để tránh nhân bản ảnh ma
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
 
     let currentTaxonomy = DEFAULT_TAXONOMY;
     let localTax: (GalleryTaxonomy & { updatedAt?: number }) | null = null;
@@ -267,7 +273,7 @@ export default function MemoriesGallery() {
 
     // 2. Tải ảnh & taxonomy từ Supabase Cloud qua API /api/gallery (no-store)
     try {
-      const res = await fetch("/api/gallery", { cache: "no-store" });
+      const res = await fetch(`/api/gallery?t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data.taxonomy && Array.isArray(data.taxonomy.topics) && data.taxonomy.topics.length > 0) {
@@ -284,42 +290,17 @@ export default function MemoriesGallery() {
         if (data.photos && Array.isArray(data.photos)) {
           data.photos.forEach((rawP: any) => {
             const p = normalizePhoto(rawP, currentTaxonomy.topics, currentTaxonomy.albumsMap);
-            if (!seenIds.has(p.id)) {
-              list.push(p);
-              seenIds.add(p.id);
-            }
+            const normUrl = String(p.imgSrc || "").split("?")[0].toLowerCase();
+            if (!normUrl || seenIds.has(p.id) || seenUrls.has(normUrl)) return;
+            list.push(p);
+            seenIds.add(p.id);
+            seenUrls.add(normUrl);
           });
         }
       }
     } catch (err) {
       console.warn("Lỗi tải ảnh qua API /api/gallery:", err);
     }
-
-    // 2. Kết hợp với ảnh trong localStorage nếu có
-    try {
-      const storedTax = localStorage.getItem(TAXONOMY_STORAGE_KEY);
-      if (storedTax) {
-        const parsedTax = JSON.parse(storedTax);
-        if (parsedTax && Array.isArray(parsedTax.topics) && parsedTax.topics.length > 0) {
-          currentTaxonomy = parsedTax;
-          setTaxonomy(parsedTax);
-        }
-      }
-
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((rawP: any) => {
-            const p = normalizePhoto(rawP, currentTaxonomy.topics, currentTaxonomy.albumsMap);
-            if (!seenIds.has(p.id)) {
-              list.push(p);
-              seenIds.add(p.id);
-            }
-          });
-        }
-      }
-    } catch {}
 
     setPhotos(list);
   }, []);
@@ -335,14 +316,18 @@ export default function MemoriesGallery() {
   }, [loadStoredPhotos]);
 
   const savePhotos = (newPhotos: AlbumPhoto[]) => {
-    const normalized = newPhotos.map((p) => normalizePhoto(p, taxonomy.topics, taxonomy.albumsMap));
+    const seenIds = new Set<string>();
+    const seenUrls = new Set<string>();
+    const normalized: AlbumPhoto[] = [];
+    for (const raw of newPhotos) {
+      const p = normalizePhoto(raw, taxonomy.topics, taxonomy.albumsMap);
+      const normUrl = String(p.imgSrc || "").split("?")[0].toLowerCase();
+      if (!normUrl || seenIds.has(p.id) || seenUrls.has(normUrl)) continue;
+      seenIds.add(p.id);
+      seenUrls.add(normUrl);
+      normalized.push(p);
+    }
     setPhotos(normalized);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("tcdn4_memories_updated"));
-      }
-    } catch {}
   };
 
   // Danh sách toàn bộ chủ đề: taxonomy.topics là Source of Truth
@@ -769,34 +754,19 @@ export default function MemoriesGallery() {
       }
     }
 
-    // Fallback nếu có ảnh chưa được server ghi nhận
     if (newPhotos.length === 0) {
-      for (let idx = 0; idx < stagedFiles.length; idx++) {
-        const staged = stagedFiles[idx];
-        const photoId = `p-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
-        newPhotos.push(normalizePhoto({
-          id: photoId,
-          title: staged.title.trim() || `Ảnh kỷ niệm ${idx + 1}`,
-          imgSrc: staged.preview,
-          type: "image",
-          category: finalTopic,
-          topic: finalTopic,
-          album: finalAlbum,
-          subTopic: finalAlbum,
-          caption: staged.caption.trim() || batchCommonCaption.trim() || undefined,
-          likes: 1,
-          comments: [],
-          uploader: defaultUploader,
-          uploaderClass: resolvedClass,
-          createdAt: now + idx,
-          isPinned: staged.isPinned && isAdmin,
-        }, taxonomy.topics, taxonomy.albumsMap));
-      }
+      setIsSubmittingCloud(false);
+      setUploadProgressText("");
+      toast.error("Tải ảnh lên Supabase Cloud thất bại. Vui lòng thử lại (ảnh không lưu cục bộ để tránh trùng lặp).");
+      return;
     }
 
-    // Gộp ảnh vào danh sách
+    // Gộp ảnh mới đã lưu trên Supabase vào danh sách hiển thị (đã khử trùng)
     const updated = [...newPhotos, ...photos];
     savePhotos(updated);
+    try {
+      window.dispatchEvent(new Event("tcdn4_memories_updated"));
+    } catch {}
 
     // Reset form & chuyển thẳng đến bộ ảnh vừa upload
     setStagedFiles([]);

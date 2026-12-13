@@ -138,9 +138,30 @@ export function normalizeTopic(t?: string, validTopics?: string[]): string {
   return clean;
 }
 
-// Helper: Đọc manifest trên Cloud (Supabase Storage) - luôn bỏ qua mọi lớp cache (CDN / Next fetch cache)
-async function downloadCloudManifestText(supabase: SupabaseClient): Promise<string | null> {
-  // 1. Ưu tiên đọc qua public URL kèm cache-buster để tránh CDN trả bản cũ sau khi upsert
+function dedupePhotos(photos: AlbumPhoto[]): AlbumPhoto[] {
+  const seenIds = new Set<string>();
+  const seenUrls = new Set<string>();
+  const result: AlbumPhoto[] = [];
+  for (const p of photos) {
+    if (!p) continue;
+    const id = String(p.id || "").trim();
+    const rawUrl = String(p.imgSrc || (p as any).image_url || "").trim();
+    if (!rawUrl) continue;
+    const normUrl = rawUrl.split("?")[0].toLowerCase();
+    if ((id && seenIds.has(id)) || seenUrls.has(normUrl)) continue;
+    if (id) seenIds.add(id);
+    seenUrls.add(normUrl);
+    result.push({ ...p, imgSrc: rawUrl });
+  }
+  return result;
+}
+
+// Helper: Đọc manifest trực tiếp qua SDK (bỏ qua CDN cache) dùng trước khi ghi/cập nhật để không mất ảnh khi upload liên tiếp
+async function downloadFreshManifestText(supabase: SupabaseClient): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(MANIFEST_PATH);
+    if (!error && data) return await data.text();
+  } catch {}
   try {
     const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(MANIFEST_PATH);
     if (pub?.publicUrl) {
@@ -148,12 +169,12 @@ async function downloadCloudManifestText(supabase: SupabaseClient): Promise<stri
       if (res.ok) return await res.text();
     }
   } catch {}
-  // 2. Fallback: tải qua SDK (bucket private hoặc public URL lỗi)
-  try {
-    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(MANIFEST_PATH);
-    if (!error && data) return await data.text();
-  } catch {}
   return null;
+}
+
+// Helper: Đọc manifest trên Cloud (Supabase Storage) - luôn bỏ qua mọi lớp cache (CDN / Next fetch cache)
+async function downloadCloudManifestText(supabase: SupabaseClient): Promise<string | null> {
+  return downloadFreshManifestText(supabase);
 }
 
 // Helper: Tải manifest ảnh.
@@ -189,7 +210,7 @@ async function loadManifest(client?: SupabaseClient): Promise<AlbumPhoto[]> {
   }
 
   if (cloudPhotos && cloudPhotos.length > 0) {
-    return cloudPhotos;
+    return dedupePhotos(cloudPhotos);
   }
 
   // Chỉ đọc file snapshot local khi không tải được từ Cloud (tránh đọc đồng bộ ~400KB mỗi request)
@@ -209,17 +230,18 @@ async function loadManifest(client?: SupabaseClient): Promise<AlbumPhoto[]> {
 // Helper: Lưu manifest ảnh lên Storage và local disk.
 // Trả về true nếu lưu thành công ít nhất 1 nơi (Cloud hoặc local disk khi chạy dev).
 async function saveManifest(photos: AlbumPhoto[], client?: SupabaseClient): Promise<boolean> {
+  const cleanPhotos = dedupePhotos(photos);
   let localOk = false;
   let cloudOk = false;
   try {
     ensureDataDir();
-    fs.writeFileSync(LOCAL_MANIFEST_PATH, JSON.stringify(photos, null, 2), "utf-8");
+    fs.writeFileSync(LOCAL_MANIFEST_PATH, JSON.stringify(cleanPhotos, null, 2), "utf-8");
     localOk = true;
   } catch {}
 
   try {
     const supabase = client || getSupabaseAdmin();
-    const buffer = Buffer.from(JSON.stringify(photos, null, 2), "utf-8");
+    const buffer = Buffer.from(JSON.stringify(cleanPhotos, null, 2), "utf-8");
     const { error } = await supabase.storage.from(BUCKET_NAME).upload(
       MANIFEST_PATH,
       buffer,
@@ -459,7 +481,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: "Upload tệp lên Cloud thất bại" }, { status: 500 });
       }
 
-      const updatedManifest = [...newPhotos, ...currentList];
+      const updatedManifest = dedupePhotos([...newPhotos, ...currentList]);
       await saveManifest(updatedManifest, supabase);
 
       return NextResponse.json({

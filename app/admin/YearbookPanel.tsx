@@ -126,17 +126,19 @@ export default function YearbookPanel() {
 
   const handleAddVideoLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!videoUrl.trim()) {
+    const rawUrl = videoUrl.trim();
+    if (!rawUrl) {
       toast.error("Vui lòng dán link YouTube, Google Drive hoặc link MP4!");
       return;
     }
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
     setSavingVideo(true);
     try {
       const res = await authFetch("/api/yearbook", {
         method: "POST",
         body: JSON.stringify({
           title: videoTitle.trim() || "Thước Phim Kỷ Niệm Hội Ngộ 15 Năm TCDN4",
-          url: videoUrl.trim(),
+          url: normalizedUrl,
           description: videoDesc.trim(),
         }),
       });
@@ -149,9 +151,9 @@ export default function YearbookPanel() {
       setVideoUrl("");
       setVideoDesc("");
       broadcastDataUpdate("settings");
-      toast.success("Đã gắn Video lên Sổ Kỷ Yếu 15 Năm trang chủ!");
+      toast.success("Đã lưu & hiển thị Video lên Sổ Kỷ Yếu 15 Năm trang chủ!");
     } catch (err: any) {
-      toast.error(err?.message || "Lỗi thêm video kỷ yếu");
+      toast.error(err?.message || "Lỗi lưu video kỷ yếu");
     } finally {
       setSavingVideo(false);
     }
@@ -349,10 +351,10 @@ export default function YearbookPanel() {
               Link YouTube / Google Drive / MP4 *
             </label>
             <input
-              type="url"
+              type="text"
               value={videoUrl}
               onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="https://youtu.be/... hoặc https://youtube.com/watch?v=..."
+              placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-ueh focus:outline-none"
             />
           </div>
@@ -411,11 +413,11 @@ export default function YearbookPanel() {
 
           <button
             type="submit"
-            disabled={savingVideo || !videoUrl.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-ueh-orange px-5 py-2 text-xs font-bold text-white shadow-xs hover:brightness-105 disabled:opacity-50 cursor-pointer"
+            disabled={savingVideo}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-5 py-2.5 text-xs font-black text-white shadow-sm hover:bg-ueh-light disabled:opacity-60 cursor-pointer"
           >
-            {savingVideo ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-            <span>{savingVideo ? "Đang lưu..." : "Thêm Video lên Kỷ yếu"}</span>
+            {savingVideo ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} className="text-ueh-gold" />}
+            <span>{savingVideo ? "Đang lưu..." : "Lưu & Hiển Thị Video"}</span>
           </button>
         </div>
       </form>
