@@ -143,6 +143,7 @@ export default function ProfileModal({
   const [phone, setPhone] = useState(profile?.phone || "");
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl);
   const [bio, setBio] = useState(profile?.bio || "");
+  const [facebookUrl, setFacebookUrl] = useState("");
   const [maritalStatus, setMaritalStatus] = useState<string>(profile?.marital_status || "married");
   const [childrenCount, setChildrenCount] = useState<number>(profile?.children_count ?? 1);
 
@@ -203,6 +204,11 @@ export default function ProfileModal({
     () => (user?.id ? directory.find((d) => d.matched_profile_id === user.id) || null : null),
     [directory, user?.id]
   );
+  useEffect(() => {
+    if (alreadyClaimedCard?.facebook_url && !facebookUrl) {
+      setFacebookUrl(alreadyClaimedCard.facebook_url);
+    }
+  }, [alreadyClaimedCard?.facebook_url, facebookUrl]);
   const unclaimedCards = useMemo(
     () => directory.filter((d) => !d.is_checked_in),
     [directory]
@@ -277,6 +283,7 @@ export default function ProfileModal({
     }
     if (!specificLocation.trim() && card.specific_location) setSpecificLocation(card.specific_location);
     if (!phone.trim() && card.phone) setPhone(card.phone);
+    if (!facebookUrl.trim() && card.facebook_url) setFacebookUrl(card.facebook_url);
     if (!deliveryAddress.trim() && card.address) setDeliveryAddress(card.address);
     toast.success(`Đã chọn thẻ ${card.official_name} (${card.class_name}). Vui lòng kiểm tra và bấm Lưu!`);
   };
@@ -431,6 +438,7 @@ export default function ProfileModal({
     phone: phone.trim(),
     avatar_url: avatarUrl || null,
     bio: bio.trim(),
+    facebook_url: facebookUrl.trim(),
     marital_status: maritalStatus,
     children_count: Number(childrenCount),
     ...(claimedDirectoryId ? { claimed_directory_id: claimedDirectoryId } : {}),
@@ -1203,6 +1211,20 @@ export default function ProfileModal({
                   className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-ueh focus:outline-none"
                 />
               </div>
+            </div>
+
+            {/* Link Facebook cá nhân */}
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                Link Facebook cá nhân (kết nối bạn bè &amp; chúc sinh nhật)
+              </label>
+              <input
+                type="url"
+                value={facebookUrl}
+                onChange={(e) => setFacebookUrl(e.target.value)}
+                placeholder="VD: https://www.facebook.com/ten.cua.ban"
+                className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-ueh focus:outline-none"
+              />
             </div>
 
             {/* Bio */}

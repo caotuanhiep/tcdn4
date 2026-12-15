@@ -2,7 +2,22 @@ import { NextResponse, after } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { loadZaloBotConfig, saveZaloBotConfig, ZaloGroupConfigItem } from "@/app/api/settings/zalo/route";
 import { getAlumniDatabaseContext } from "@/lib/ai-database-context";
-import { loadMergedRegistrations } from "@/lib/alumni-server";
+import {
+  loadAuthEmailMap,
+  loadDirectoryMaster,
+  loadMergedRegistrations,
+  loadProfilesFromDb,
+  mergeDirectoryWithProfiles,
+} from "@/lib/alumni-server";
+import { cleanPhoneDigitsDir, normalizeVietnameseText } from "@/lib/alumni-directory";
+import {
+  MAJOR_HOLIDAYS,
+  STUDENT_MEMORY_MILESTONES,
+  buildMemoryMessage,
+  generateFunCheckinMessage,
+  generatePersonalizedBirthdayWish,
+  getVietnamDateParts,
+} from "@/lib/zalo-bot-schedules";
 import { formatPlainTextForZalo } from "@/lib/zalo-format";
 import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
 import fs from "fs";
@@ -905,7 +920,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // LUỒNG 2: THÔNG BÁO ĐIỂM DANH MỚI (CHỈ GỬI LẦN ĐẦU TIÊN KHI ĐIỂM DANH)
+    // LUỒNG 2: THÔNG BÁO ĐIỂM DANH MỚI (CHỈ GỬI LẦN ĐẦU TIÊN KHI ĐIỂM DANH — KÈM DỮ LIỆU GỐC PHÙ HỢP)
     else if (type === "checkin") {
       const { fullName, className, jobTitle, company, location, userId, phone, isTest } = payload;
 
@@ -941,40 +956,116 @@ export async function POST(request: Request) {
 
       summaryTitle = `Điểm danh mới: ${fullName} (${className || "K33"})`;
 
-      const jobInfo = jobTitle ? ` đang làm ${jobTitle}${company ? ` tại ${company}` : ""}` : "";
-      const locInfo = location ? ` ở ${location}` : "";
+      // Tra cứu thêm hồ sơ gốc trong danh bạ 132 thành viên (quê quán, học vấn, nghề nghiệp, Facebook...)
+      let matchedDirMember = null;
+      try {
+        const [master, profiles, emailMap] = await Promise.all([
+          loadDirectoryMaster(),
+          loadProfilesFromDb(),
+          loadAuthEmailMap(),
+        ]);
+        const mergedDir = mergeDirectoryWithProfiles(master, profiles, emailMap);
+        const normTarget = normalizeVietnameseText(fullName);
+        const normPhone = cleanPhoneDigitsDir(phone);
+        matchedDirMember =
+          mergedDir.find((d) => userId && (d.matched_profile_id === userId || d.id === userId)) ||
+          (normPhone.length >= 9
+            ? mergedDir.find((d) => cleanPhoneDigitsDir(d.phone) === normPhone)
+            : null) ||
+          mergedDir.find(
+            (d) =>
+              normTarget &&
+              (normalizeVietnameseText(d.full_name) === normTarget ||
+                normalizeVietnameseText(d.official_name) === normTarget)
+          ) ||
+          null;
+      } catch {}
 
-      if (botConfig.checkinTemplate && botConfig.checkinTemplate.trim().length > 0) {
-        botMessage = botConfig.checkinTemplate
-          .replace(/\{ten\}/g, fullName || "Một bạn")
-          .replace(/\{lop\}/g, className || "TC10")
-          .replace(/\{nghe_nghiep\}/g, jobInfo)
-          .replace(/\{cong_ty\}/g, company || "")
-          .replace(/\{khu_vuc\}/g, locInfo);
+      const checkinResult = await generateFunCheckinMessage({
+        fullName: matchedDirMember?.full_name || fullName || "Một bạn",
+        className: matchedDirMember?.class_name || className || "TC10",
+        jobTitle,
+        company,
+        location,
+        member: matchedDirMember,
+        apiKey: botConfig.useAiCheckin !== false ? botConfig.aiApiKey : undefined,
+        model: botConfig.aiModel,
+        fallbackTemplate: botConfig.checkinTemplate,
+      });
+      botMessage = checkinResult.message;
+    }
+
+    // LUỒNG 3: CHÚC MỪNG SINH NHẬT (DÙNG AI PHÙ HỢP HỒ SƠ + LINK FACEBOOK NẾU CÓ)
+    else if (type === "birthday") {
+      const { memberId, name, className, dateDisplay, customWish } = payload;
+      summaryTitle = `Sinh nhật: ${name} (${className || "K33"})`;
+
+      let matchedDirMember = null;
+      try {
+        const [master, profiles, emailMap] = await Promise.all([
+          loadDirectoryMaster(),
+          loadProfilesFromDb(),
+          loadAuthEmailMap(),
+        ]);
+        const mergedDir = mergeDirectoryWithProfiles(master, profiles, emailMap);
+        const normTarget = normalizeVietnameseText(name);
+        matchedDirMember =
+          mergedDir.find((d) => memberId && (d.id === memberId || d.matched_profile_id === memberId)) ||
+          mergedDir.find(
+            (d) =>
+              normTarget &&
+              (normalizeVietnameseText(d.full_name) === normTarget ||
+                normalizeVietnameseText(d.official_name) === normTarget)
+          ) ||
+          null;
+      } catch {}
+
+      if (customWish) {
+        const fbUrl = (matchedDirMember?.facebook_url || "").trim();
+        botMessage =
+          fbUrl && !String(customWish).includes(fbUrl)
+            ? `${formatPlainTextForZalo(String(customWish))}\n👉 Gửi lời chúc tới ${name} qua Facebook: ${fbUrl}`
+            : formatPlainTextForZalo(String(customWish));
       } else {
-        botMessage = `🎉 ỐI DỒI ÔI CẢ NHÀ ƠI!\n` +
-          `Sau 15 năm 'mất tích', cựu sinh viên ${fullName || "Một bạn"} (${className || "TC10"})${jobInfo}${locInfo} vừa chính thức lộ diện điểm danh trên Alumni Hub!\n` +
-          `👉 Anh em cùng khóa vào 'soi' hồ sơ và kết nối lại ngay nào: https://tcdn4.top/#directory`;
+        const wishRes = await generatePersonalizedBirthdayWish({
+          name: matchedDirMember?.full_name || name || "Bạn",
+          className: matchedDirMember?.class_name || className || "TC4",
+          dateDisplay: dateDisplay || "hôm nay",
+          member: matchedDirMember,
+          apiKey: botConfig.useAiBirthday !== false ? botConfig.aiApiKey : undefined,
+          model: botConfig.aiModel,
+          fallbackTemplate: botConfig.birthdayTemplate,
+        });
+        botMessage = wishRes.wish;
       }
     }
 
-    // LUỒNG 3: CHÚC MỪNG SINH NHẬT
-    else if (type === "birthday") {
-      const { name, className, customWish } = payload;
-      summaryTitle = `Sinh nhật: ${name} (${className || "K33"})`;
+    // LUỒNG 3B: NHẮC LẠI KỶ NIỆM THỜI SINH VIÊN
+    else if (type === "memory") {
+      const { milestoneId, customMessage } = payload;
+      const vn = getVietnamDateParts();
+      const milestone =
+        STUDENT_MEMORY_MILESTONES.find((m) => m.id === milestoneId) || STUDENT_MEMORY_MILESTONES[0];
+      summaryTitle = `Kỷ niệm thời sinh viên: ${milestone.title}`;
+      botMessage = customMessage
+        ? formatPlainTextForZalo(String(customMessage))
+        : buildMemoryMessage(
+            milestone,
+            vn.year,
+            botConfig.memoryTemplates?.[milestone.id]
+          );
+    }
 
-      if (customWish) {
-        botMessage = customWish;
-      } else if (botConfig.birthdayTemplate && botConfig.birthdayTemplate.trim().length > 0) {
-        botMessage = botConfig.birthdayTemplate
-          .replace(/\{ten\}/g, name || "Bạn")
-          .replace(/\{lop\}/g, className || "TC10");
-      } else {
-        botMessage = `🎂 ALO ALO CẢ NHÀ ƠI!\n` +
-          `Hôm nay là sinh nhật của bạn ${name} (${className || "TC10"})! 🎉\n` +
-          `Thay mặt đại gia đình TCDN4 K33, chúc bạn tuổi mới ngày càng phong độ, tiền vào như nước Sông Sài Gòn, sự nghiệp thăng hoa và mãi giữ tinh thần trẻ khỏe thời sinh viên nhé! 🍻\n` +
-          `👉 Gửi lời chúc tới ${name}: https://tcdn4.top`;
-      }
+    // LUỒNG 3C: CHÚC MỪNG CÁC NGÀY LỄ LỚN (THAY MẶT BAN LIÊN LẠC)
+    else if (type === "holiday") {
+      const { holidayId, customMessage } = payload;
+      const holiday = MAJOR_HOLIDAYS.find((h) => h.id === holidayId) || MAJOR_HOLIDAYS[0];
+      summaryTitle = `Chúc mừng dịp lễ: ${holiday.title}`;
+      botMessage = customMessage
+        ? formatPlainTextForZalo(String(customMessage))
+        : formatPlainTextForZalo(
+            botConfig.holidayTemplates?.[holiday.id] || holiday.defaultMessage
+          );
     }
 
     // LUỒNG 4: THÔNG BÁO XÁC NHẬN CHUYỂN KHOẢN (SEPAY) — KÈM TỔNG SỐ NGƯỜI ĐÃ ĐĂNG KÝ & XÁC NHẬN
@@ -1105,7 +1196,7 @@ export async function POST(request: Request) {
           targetChatIds.push({ chatId: grp.chatId, groupName: grp.name });
         } else if (type === "guestbook" && (grp.receiveRegistration !== false || grp.receiveCheckin !== false)) {
           targetChatIds.push({ chatId: grp.chatId, groupName: grp.name });
-        } else if (type === "birthday" && grp.receiveBirthday !== false) {
+        } else if ((type === "birthday" || type === "memory" || type === "holiday") && grp.receiveBirthday !== false) {
           targetChatIds.push({ chatId: grp.chatId, groupName: grp.name });
         } else if (type === "broadcast") {
           if (Array.isArray(payload.targetGroupIds) && payload.targetGroupIds.length > 0) {

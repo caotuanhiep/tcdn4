@@ -219,6 +219,10 @@ export async function POST(req: NextRequest) {
               : cur.class_name) as "TC10" | "TC11" | "TC12",
             phone: (savedProfile.phone || "").trim() || cur.phone || null,
             email: cur.email || (requestUser?.email ? requestUser.email.toLowerCase() : null),
+            facebook_url:
+              typeof body?.facebook_url === "string"
+                ? body.facebook_url.trim() || null
+                : cur.facebook_url || null,
             birthday: savedProfile.birthday || cur.birthday || null,
             job_title: (savedProfile.job_title || "").trim() || cur.job_title || null,
             company: (savedProfile.company || "").trim() || cur.company || null,

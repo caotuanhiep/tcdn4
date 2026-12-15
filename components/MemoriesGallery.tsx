@@ -67,7 +67,6 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Hội ngộ 12/12/2026",
       "Giảng đường Cơ sở B",
       "Tiệc Ẩm Thực Quê Nhà",
-      "Họp trù bị",
     ],
     "Thời sinh viên": ["Lễ tốt nghiệp", "Gala Night", "Đời sinh viên"],
     "Dã ngoại": ["Phan Thiết", "Paradise Vũng Tàu", "Suối Tiên"],

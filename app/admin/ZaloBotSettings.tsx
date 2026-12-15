@@ -43,8 +43,15 @@ import {
   Database
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
+import { useAlumniData } from "@/components/AlumniDataProvider";
 import { authFetch } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
+import {
+  MAJOR_HOLIDAYS,
+  STUDENT_MEMORY_MILESTONES,
+  buildMemoryMessage,
+  getVietnamDateParts,
+} from "@/lib/zalo-bot-schedules";
 
 const DEFAULT_ZALO_GROUP = "https://zalo.me/g/yodibu606";
 
@@ -133,12 +140,15 @@ const INITIAL_GROUPS: ZaloGroupItem[] = [
 ];
 
 interface BirthdayMember {
+  id?: string;
   name: string;
   className: string;
   birthday: string;
   formattedDate: string;
   isToday: boolean;
   daysUntil: number;
+  facebookUrl?: string | null;
+  isCheckedIn?: boolean;
 }
 
 interface BroadcastItem {
@@ -239,11 +249,26 @@ const RETIRED_CLAUDE_MODELS = new Set([
 
 export default function ZaloBotSettings() {
   const toast = useToast();
+  const { directory } = useAlumniData();
 
-  // Navigation Tabs: broadcast | auto | birthday | logs | connection
-  const [activeTab, setActiveTab] = useState<"broadcast" | "auto" | "birthday" | "logs" | "connection">("broadcast");
+  // Navigation Tabs: broadcast | auto | birthday | events | logs | connection
+  const [activeTab, setActiveTab] = useState<
+    "broadcast" | "auto" | "birthday" | "events" | "logs" | "connection"
+  >("broadcast");
   const [isSavingAutoTemplates, setIsSavingAutoTemplates] = useState(false);
   const [isSavingBirthdayTemplate, setIsSavingBirthdayTemplate] = useState(false);
+  const [autoMemories, setAutoMemories] = useState(true);
+  const [autoHolidays, setAutoHolidays] = useState(true);
+  const [useAiBirthday, setUseAiBirthday] = useState(true);
+  const [useAiCheckin, setUseAiCheckin] = useState(true);
+  const [memoryTemplates, setMemoryTemplates] = useState<Record<string, string>>({});
+  const [holidayTemplates, setHolidayTemplates] = useState<Record<string, string>>({});
+  const [isSavingEventsConfig, setIsSavingEventsConfig] = useState(false);
+  const [sendingEventId, setSendingEventId] = useState<string | null>(null);
+  const [cronResultPreview, setCronResultPreview] = useState<any | null>(null);
+  const [runningCron, setRunningCron] = useState(false);
+  const [aiPreviewBirthdayWish, setAiPreviewBirthdayWish] = useState<string>("");
+  const [loadingAiBirthdayPreview, setLoadingAiBirthdayPreview] = useState(false);
 
   // Token & Bot Nhóm Zalo Connection
   const [botToken, setBotToken] = useState("");
@@ -384,6 +409,16 @@ export default function ZaloBotSettings() {
           if (typeof d.config.autoBirthday === "boolean") setAutoBirthday(d.config.autoBirthday);
           if (typeof d.config.autoPayment === "boolean") setAutoPayment(d.config.autoPayment);
           if (typeof d.config.autoGuestbook === "boolean") setAutoGuestbook(d.config.autoGuestbook);
+          if (typeof d.config.autoMemories === "boolean") setAutoMemories(d.config.autoMemories);
+          if (typeof d.config.autoHolidays === "boolean") setAutoHolidays(d.config.autoHolidays);
+          if (typeof d.config.useAiBirthday === "boolean") setUseAiBirthday(d.config.useAiBirthday);
+          if (typeof d.config.useAiCheckin === "boolean") setUseAiCheckin(d.config.useAiCheckin);
+          if (d.config.memoryTemplates && typeof d.config.memoryTemplates === "object") {
+            setMemoryTemplates(d.config.memoryTemplates);
+          }
+          if (d.config.holidayTemplates && typeof d.config.holidayTemplates === "object") {
+            setHolidayTemplates(d.config.holidayTemplates);
+          }
           if (d.config.checkinTemplate) setCheckinTemplate(d.config.checkinTemplate);
           if (d.config.registrationTemplate) setRegistrationTemplate(d.config.registrationTemplate);
           if (d.config.birthdayTemplate) setBirthdayTemplate(d.config.birthdayTemplate);
@@ -409,9 +444,56 @@ export default function ZaloBotSettings() {
         }
       })
       .catch(() => {});
-
-    scanBirthdays();
   }, []);
+
+  // Quét sinh nhật từ TOÀN BỘ danh bạ 132 thành viên (kể cả bạn chưa check-in)
+  useEffect(() => {
+    const list: BirthdayMember[] = [];
+    const today = new Date();
+    const currentMonth = today.getMonth() + 1;
+    const currentDay = today.getDate();
+
+    for (const p of directory) {
+      if (!p.birthday) continue;
+      let bMonth = 0;
+      let bDay = 0;
+      const iso = String(p.birthday).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (iso) {
+        bMonth = parseInt(iso[2], 10);
+        bDay = parseInt(iso[3], 10);
+      } else {
+        const dmy = String(p.birthday).match(/^(\d{1,2})[\/\-](\d{1,2})/);
+        if (dmy) {
+          bDay = parseInt(dmy[1], 10);
+          bMonth = parseInt(dmy[2], 10);
+        }
+      }
+      if (!bMonth || !bDay) continue;
+      const isToday = bMonth === currentMonth && bDay === currentDay;
+      let nextBday = new Date(today.getFullYear(), bMonth - 1, bDay);
+      if (nextBday.getTime() < today.getTime() - 24 * 3600 * 1000) {
+        nextBday = new Date(today.getFullYear() + 1, bMonth - 1, bDay);
+      }
+      const diffDays = isToday
+        ? 0
+        : Math.max(1, Math.ceil((nextBday.getTime() - today.getTime()) / (1000 * 3600 * 24)));
+
+      list.push({
+        id: p.id,
+        name: p.full_name || p.official_name || "Thành viên K33",
+        className: p.class_name || "TC10",
+        birthday: p.birthday,
+        formattedDate: `${String(bDay).padStart(2, "0")}/${String(bMonth).padStart(2, "0")}`,
+        isToday,
+        daysUntil: diffDays,
+        facebookUrl: p.facebook_url || null,
+        isCheckedIn: p.is_checked_in,
+      });
+    }
+
+    list.sort((a, b) => a.daysUntil - b.daysUntil);
+    setBirthdayMembers(list);
+  }, [directory]);
 
   const saveBotConfig = async (patch: Record<string, any>): Promise<boolean> => {
     try {
@@ -429,51 +511,6 @@ export default function ZaloBotSettings() {
     } catch {
       return false;
     }
-  };
-
-  const scanBirthdays = async () => {
-    const list: BirthdayMember[] = [];
-    const today = new Date();
-    const currentMonth = today.getMonth() + 1;
-    const currentDay = today.getDate();
-
-    try {
-      const { data } = await getSupabase()
-        .from("profiles")
-        .select("full_name, class_name, birthday")
-        .not("birthday", "is", null);
-
-      if (data && data.length > 0) {
-        data.forEach((p: any) => {
-          if (p.birthday) {
-            const parts = p.birthday.split("-");
-            if (parts.length === 3) {
-              const bMonth = parseInt(parts[1], 10);
-              const bDay = parseInt(parts[2], 10);
-              const isToday = bMonth === currentMonth && bDay === currentDay;
-
-              let nextBday = new Date(today.getFullYear(), bMonth - 1, bDay);
-              if (nextBday.getTime() < today.getTime() - 24 * 3600 * 1000) {
-                nextBday = new Date(today.getFullYear() + 1, bMonth - 1, bDay);
-              }
-              const diffDays = Math.ceil((nextBday.getTime() - today.getTime()) / (1000 * 3600 * 24));
-
-              list.push({
-                name: p.full_name || "Thành viên K33",
-                className: p.class_name || "TC10",
-                birthday: p.birthday,
-                formattedDate: `${bDay}/${bMonth}`,
-                isToday,
-                daysUntil: diffDays,
-              });
-            }
-          }
-        });
-      }
-    } catch {}
-
-    list.sort((a, b) => a.daysUntil - b.daysUntil);
-    setBirthdayMembers(list);
   };
 
   // Handle Save Bot Connection
@@ -676,6 +713,7 @@ export default function ZaloBotSettings() {
     try {
       await saveBotConfig({
         autoBirthday,
+        useAiBirthday,
         birthdayHour,
         birthdayTemplate,
       });
@@ -687,13 +725,119 @@ export default function ZaloBotSettings() {
     }
   };
 
+  const handleSaveEventsConfig = async () => {
+    setIsSavingEventsConfig(true);
+    try {
+      await saveBotConfig({
+        autoMemories,
+        autoHolidays,
+        useAiBirthday,
+        useAiCheckin,
+        memoryTemplates,
+        holidayTemplates,
+      });
+      toast.success("Đã lưu cấu hình Kỷ niệm thời sinh viên & Ngày lễ lớn lên máy chủ!");
+    } catch {
+      toast.error("Lỗi khi lưu cấu hình Kỷ niệm & Ngày lễ!");
+    } finally {
+      setIsSavingEventsConfig(false);
+    }
+  };
+
+  const handleSendMemoryOrHoliday = async (
+    kind: "memory" | "holiday",
+    id: string,
+    title: string,
+    customMessage: string
+  ) => {
+    setSendingEventId(`${kind}:${id}`);
+    try {
+      const payload: Record<string, any> = {
+        type: kind,
+        ...(kind === "memory" ? { milestoneId: id } : { holidayId: id }),
+        customMessage,
+      };
+      const res = await fetch("/api/zalo-bot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        toast.success(`Đã gửi tin "${title}" tới ${data.sentSuccessCount || 1} nhóm Zalo!`);
+      } else {
+        toast.error(data?.message || data?.error || "Chưa gửi được tin (kiểm tra kết nối nhóm Zalo).");
+      }
+    } catch {
+      toast.error("Lỗi kết nối khi gửi tin Zalo!");
+    } finally {
+      setSendingEventId(null);
+    }
+  };
+
+  const handleRunDailyCron = async (dryRun: boolean) => {
+    setRunningCron(true);
+    try {
+      const res = await authFetch(`/api/zalo-bot/daily-cron${dryRun ? "?dryRun=1" : ""}`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không chạy được lịch tự động");
+      }
+      setCronResultPreview(data);
+      toast.success(
+        dryRun
+          ? `Hôm nay (${data.date}) có ${data.totalEventsToday} sự kiện (sinh nhật / kỷ niệm / ngày lễ).`
+          : `Đã xử lý xong ${data.totalEventsToday} sự kiện hôm nay (${data.date})!`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi kiểm tra lịch tự động");
+    } finally {
+      setRunningCron(false);
+    }
+  };
+
+  const handlePreviewAiBirthdayWish = async (overrideMember?: BirthdayMember) => {
+    const target =
+      overrideMember ||
+      birthdayMembers.find((m) => m.name === testBirthdayMemberName) ||
+      birthdayMembers[0];
+    if (!target) return;
+    setLoadingAiBirthdayPreview(true);
+    try {
+      const res = await fetch("/api/generate-birthday-wish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          memberId: target.id,
+          name: target.name,
+          className: target.className,
+          date: target.formattedDate,
+          apiKey: claudeApiKey.trim() || undefined,
+          model: aiModel,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.success && data?.wish) {
+        setAiPreviewBirthdayWish(data.wish);
+        toast.success(`Đã soạn lời chúc (${data.provider || "AI"}) cho ${target.name}!`);
+      }
+    } catch {
+      toast.error("Không thể soạn lời chúc AI lúc này");
+    } finally {
+      setLoadingAiBirthdayPreview(false);
+    }
+  };
+
   // Gửi thử tin nhắn chúc mừng sinh nhật chọn nhóm có sẵn
-  const handleSendTestBirthday = async (overrideMember?: { name: string; className: string }) => {
-    const memberName = overrideMember?.name || testBirthdayMemberName || birthdayMembers[0]?.name || "Nguyễn Văn Tuấn";
-    const memberClass = overrideMember?.className || testBirthdayMemberClass || birthdayMembers[0]?.className || "TC10";
-    const message = birthdayTemplate
-      .replace(/\{ten\}/g, memberName)
-      .replace(/\{lop\}/g, memberClass);
+  const handleSendTestBirthday = async (overrideMember?: BirthdayMember) => {
+    const foundMember =
+      overrideMember ||
+      birthdayMembers.find((m) => m.name === testBirthdayMemberName) ||
+      birthdayMembers[0];
+    const memberName = foundMember?.name || testBirthdayMemberName || "Cao Tuấn Hiệp";
+    const memberClass = foundMember?.className || testBirthdayMemberClass || "TC12";
 
     const targetGroup = groups.find((g) => g.id === testBirthdayGroupId);
 
@@ -708,10 +852,19 @@ export default function ZaloBotSettings() {
     try {
       const payload: any = {
         type: "birthday",
+        memberId: foundMember?.id,
         name: memberName,
         className: memberClass,
-        customWish: message,
+        dateDisplay: foundMember?.formattedDate || "hôm nay",
       };
+      if (!useAiBirthday) {
+        payload.customWish = birthdayTemplate
+          .replace(/\{ten\}/g, memberName)
+          .replace(/\{lop\}/g, memberClass)
+          .replace(/\{facebook\}/g, foundMember?.facebookUrl || "https://tcdn4.top/#directory");
+      } else if (aiPreviewBirthdayWish) {
+        payload.customWish = aiPreviewBirthdayWish;
+      }
 
       if (testBirthdayGroupId && testBirthdayGroupId !== "all") {
         payload.targetGroupId = testBirthdayGroupId;
@@ -738,7 +891,7 @@ export default function ZaloBotSettings() {
         group: targetDesc,
         type: "birthday",
         title: `Thử nghiệm chúc mừng sinh nhật: ${memberName} (${memberClass})`,
-        content: message,
+        content: resData.botMessage || payload.customWish || "Lời chúc sinh nhật AI",
         status: (resData.sentSuccessCount > 0 || resData.externalWebhookSent) ? "success" : "pending",
       };
 
@@ -1109,11 +1262,17 @@ export default function ZaloBotSettings() {
             { id: "broadcast", label: "Đăng tin", count: broadcasts.length, icon: Send },
             {
               id: "auto",
-              label: "Điểm danh & 15 Năm",
+              label: "Check-in & Tự động",
               count: [autoCheckin, autoRegistration, autoPayment, autoGuestbook].filter(Boolean).length,
               icon: Bell,
             },
-            { id: "birthday", label: "Sinh nhật", count: birthdayMembers.length, icon: Cake },
+            { id: "birthday", label: "Sinh nhật (132 bạn)", count: birthdayMembers.length, icon: Cake },
+            {
+              id: "events",
+              label: "Kỷ niệm & Ngày lễ",
+              count: STUDENT_MEMORY_MILESTONES.length + MAJOR_HOLIDAYS.length,
+              icon: Sparkles,
+            },
             { id: "logs", label: "Nhật ký gửi tin", count: logs.length, icon: FileText },
             { id: "connection", label: "Đấu nối Zalo & Nhóm", count: groups.length, icon: LinkIcon },
           ].map((tab) => {
@@ -2442,10 +2601,10 @@ export default function ZaloBotSettings() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Giờ gửi tin mỗi ngày:
+                    Giờ gửi tin mỗi ngày (08:00 VN):
                   </label>
                   <input
                     type="time"
@@ -2457,6 +2616,18 @@ export default function ZaloBotSettings() {
                     className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800"
                   />
                 </div>
+                <label className="inline-flex items-center gap-2 rounded-xl border border-pink-200 bg-pink-50/70 px-3 py-2 text-xs font-bold text-pink-900 cursor-pointer mt-4">
+                  <input
+                    type="checkbox"
+                    checked={useAiBirthday}
+                    onChange={(e) => {
+                      setUseAiBirthday(e.target.checked);
+                      saveBotConfig({ useAiBirthday: e.target.checked });
+                    }}
+                    className="rounded text-pink-600"
+                  />
+                  <span>AI tự soạn lời chúc phù hợp hồ sơ + gắn link Facebook cá nhân</span>
+                </label>
               </div>
 
               <div>
@@ -2480,23 +2651,46 @@ export default function ZaloBotSettings() {
               <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
                 <Calendar size={15} className="text-ueh" /> Danh sách sinh nhật đồng môn sắp tới ({birthdayMembers.length})
               </h4>
-              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
                 {birthdayMembers.length === 0 ? (
                   <p className="text-xs text-slate-400 py-4 text-center">Chưa có thông tin ngày sinh trong danh bạ</p>
                 ) : (
-                  birthdayMembers.slice(0, 8).map((m, idx) => (
+                  birthdayMembers.slice(0, 20).map((m, idx) => (
                     <div key={idx} className="py-2.5 flex items-center justify-between text-xs gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-slate-900">{m.name}</span>
-                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-600 font-bold">{m.className}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] text-slate-600 font-bold">{m.className}</span>
+                        {m.facebookUrl && (
+                          <a
+                            href={m.facebookUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded bg-blue-50 px-1.5 py-0.2 text-[9px] font-bold text-blue-700 border border-blue-200 hover:bg-blue-100"
+                          >
+                            FB
+                          </a>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span className="font-mono text-slate-500">{m.formattedDate}</span>
                         {m.isToday ? (
                           <span className="rounded-full bg-pink-100 text-pink-700 px-2 py-0.5 text-[10px] font-bold">Hôm nay 🎉</span>
                         ) : (
                           <span className="text-[10px] text-slate-400">còn {m.daysUntil} ngày</span>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTestBirthdayMemberName(m.name);
+                            setTestBirthdayMemberClass(m.className || "TC10");
+                            handlePreviewAiBirthdayWish(m);
+                          }}
+                          disabled={loadingAiBirthdayPreview}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 text-[10px] font-bold cursor-pointer"
+                          title={`Cho AI viết thử lời chúc cho ${m.name}`}
+                        >
+                          <Wand2 size={10} /> AI thử
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -2509,7 +2703,7 @@ export default function ZaloBotSettings() {
                           title={`Bắn tin chúc mừng sinh nhật ${m.name} vào nhóm Zalo`}
                         >
                           <Send size={10} />
-                          <span>Gửi thử</span>
+                          <span>Gửi</span>
                         </button>
                       </div>
                     </div>
@@ -2525,9 +2719,16 @@ export default function ZaloBotSettings() {
             </span>
             {renderZaloPreview(
               "",
-              birthdayTemplate
-                .replace(/\{ten\}/g, testBirthdayMemberName || birthdayMembers[0]?.name || "Nguyễn Văn Tuấn")
-                .replace(/\{lop\}/g, testBirthdayMemberClass || birthdayMembers[0]?.className || "TC10"),
+              aiPreviewBirthdayWish ||
+                birthdayTemplate
+                  .replace(/\{ten\}/g, testBirthdayMemberName || birthdayMembers[0]?.name || "Cao Tuấn Hiệp")
+                  .replace(/\{lop\}/g, testBirthdayMemberClass || birthdayMembers[0]?.className || "TC12")
+                  .replace(
+                    /\{facebook\}/g,
+                    birthdayMembers.find((m) => m.name === testBirthdayMemberName)?.facebookUrl ||
+                      birthdayMembers[0]?.facebookUrl ||
+                      "https://tcdn4.top/#directory"
+                  ),
               testBirthdayGroupId === "all" ? "Tất cả nhóm Zalo" : (groups.find((g) => g.id === testBirthdayGroupId)?.name || "TCDN4 - Toàn Khóa K33")
             )}
 
@@ -2687,6 +2888,235 @@ export default function ZaloBotSettings() {
         </div>
       </div>
     )}
+
+      {/* ========================================================================= */}
+      {/* TAB 4B: KỶ NIỆM THỜI SINH VIÊN & CÁC NGÀY LỄ LỚN                          */}
+      {/* ========================================================================= */}
+      {activeTab === "events" && (
+        <div className="space-y-6">
+          {/* Header & Controls */}
+          <div className="rounded-3xl border border-amber-200/90 bg-gradient-to-r from-amber-50/80 via-white to-blue-50/50 p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-black text-ueh flex items-center gap-2">
+                  <Sparkles size={18} className="text-ueh-orange" /> Nhắc Kỷ Niệm Thời Sinh Viên &amp; Chúc Mừng Ngày Lễ Lớn
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Tự động quét hằng ngày lúc 08:00 (giờ VN) để chúc sinh nhật AI (132 bạn), nhắc mốc thanh xuân &amp; gửi lời chúc Ban Liên Lạc vào các dịp lễ.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleRunDailyCron(true)}
+                  disabled={runningCron}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-ueh/30 bg-white px-3.5 py-2 text-xs font-bold text-ueh hover:bg-blue-50 cursor-pointer"
+                >
+                  {runningCron ? <RefreshCw size={13} className="animate-spin" /> : <Calendar size={13} />}
+                  <span>Kiểm tra hôm nay</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEventsConfig}
+                  disabled={isSavingEventsConfig}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs cursor-pointer"
+                >
+                  {isSavingEventsConfig ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
+                  <span>{isSavingEventsConfig ? "Đang lưu..." : "Lưu Cấu Hình"}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-amber-100">
+              {[
+                {
+                  label: "Tự động nhắc kỷ niệm SV",
+                  checked: autoMemories,
+                  onChange: (v: boolean) => {
+                    setAutoMemories(v);
+                    saveBotConfig({ autoMemories: v });
+                  },
+                },
+                {
+                  label: "Tự động chúc ngày lễ lớn",
+                  checked: autoHolidays,
+                  onChange: (v: boolean) => {
+                    setAutoHolidays(v);
+                    saveBotConfig({ autoHolidays: v });
+                  },
+                },
+                {
+                  label: "AI viết tin Check-in mới",
+                  checked: useAiCheckin,
+                  onChange: (v: boolean) => {
+                    setUseAiCheckin(v);
+                    saveBotConfig({ useAiCheckin: v });
+                  },
+                },
+                {
+                  label: "AI chúc Sinh nhật + Link FB",
+                  checked: useAiBirthday,
+                  onChange: (v: boolean) => {
+                    setUseAiBirthday(v);
+                    saveBotConfig({ useAiBirthday: v });
+                  },
+                },
+              ].map((t) => (
+                <label
+                  key={t.label}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  <span>{t.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={t.checked}
+                    onChange={(e) => t.onChange(e.target.checked)}
+                    className="h-4 w-4 rounded text-ueh"
+                  />
+                </label>
+              ))}
+            </div>
+
+            {cronResultPreview && (
+              <div className="rounded-2xl border border-blue-200 bg-white p-3.5 text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <strong className="text-ueh">
+                    Kết quả kiểm tra lịch ngày {cronResultPreview.date}: {cronResultPreview.totalEventsToday} sự kiện
+                  </strong>
+                  {cronResultPreview.totalEventsToday > 0 && cronResultPreview.dryRun && (
+                    <button
+                      type="button"
+                      onClick={() => handleRunDailyCron(false)}
+                      disabled={runningCron}
+                      className="inline-flex items-center gap-1 rounded-lg bg-ueh px-3 py-1 text-[11px] font-bold text-white hover:bg-ueh-light cursor-pointer"
+                    >
+                      <Send size={11} /> Gửi lịch hôm nay ngay
+                    </button>
+                  )}
+                </div>
+                {Array.isArray(cronResultPreview.actions) && cronResultPreview.actions.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {cronResultPreview.actions.map((a: any) => (
+                      <div key={a.key} className="rounded-xl bg-slate-50 p-2.5 border border-slate-200/70">
+                        <div className="font-bold text-slate-800">
+                          {a.title} {a.alreadySent ? "(Đã gửi hôm nay)" : ""}
+                        </div>
+                        <p className="text-[11px] text-slate-600 whitespace-pre-wrap mt-1">{a.preview}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-slate-500">Hôm nay chưa trùng ngày sinh nhật, kỷ niệm hay ngày lễ nào.</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* PHẦN 1: 6 KỶ NIỆM THỜI SINH VIÊN */}
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+            <div>
+              <h4 className="text-base font-black text-ueh flex items-center gap-2">
+                🎓 6 Mốc Kỷ Niệm Thời Sinh Viên TCDN4 (&ldquo;X năm trước chúng ta đã...&rdquo;)
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Hỗ trợ biến <code className="bg-slate-100 px-1 rounded">&#123;so_nam&#125;</code> tự động tính đúng số năm theo năm hiện tại.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {STUDENT_MEMORY_MILESTONES.map((mem) => {
+                const curYear = getVietnamDateParts().year;
+                const yearsAgo = Math.max(1, curYear - mem.year);
+                const val = memoryTemplates[mem.id] ?? mem.defaultTemplate;
+                const preview = buildMemoryMessage(mem, curYear, val);
+                return (
+                  <div
+                    key={mem.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 flex flex-col justify-between space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-black text-ueh mb-1">
+                          📅 {mem.dateDisplay} • {yearsAgo} năm trước
+                        </div>
+                        <h5 className="text-xs sm:text-sm font-black text-slate-900">{mem.title}</h5>
+                        <span className="text-[10px] text-slate-500">{mem.albumHint}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSendMemoryOrHoliday("memory", mem.id, mem.title, preview)}
+                        disabled={sendingEventId === `memory:${mem.id}`}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-ueh hover:bg-ueh-light px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        <Send size={11} />
+                        <span>{sendingEventId === `memory:${mem.id}` ? "Đang gửi..." : "Gửi thử"}</span>
+                      </button>
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={val}
+                      onChange={(e) =>
+                        setMemoryTemplates((prev) => ({ ...prev, [mem.id]: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:border-ueh focus:outline-none"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* PHẦN 2: 9 NGÀY LỄ LỚN (THAY MẶT BAN LIÊN LẠC) */}
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+            <div>
+              <h4 className="text-base font-black text-ueh flex items-center gap-2">
+                🎉 Lời Chúc Các Ngày Lễ Lớn (Thay mặt Ban Liên Lạc TCDN4)
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Soạn sẵn trên tinh thần vui vẻ, ấm áp (bao gồm Năm mới, Tết Nguyên Đán, Valentine 14/2, 8/3, Tết Thiếu nhi 1/6, 20/10, Ngày Độc thân 11/11, Ngày Đàn ông 19/11, Giáng sinh chúc các bạn Công giáo &amp; cả lớp).
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {MAJOR_HOLIDAYS.map((hol) => {
+                const val = holidayTemplates[hol.id] ?? hol.defaultMessage;
+                return (
+                  <div
+                    key={hol.id}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 flex flex-col justify-between space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-[10px] font-black text-ueh-orange mb-1">
+                          🗓 {hol.dateLabel}
+                        </span>
+                        <h5 className="text-xs sm:text-sm font-black text-slate-900">{hol.title}</h5>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSendMemoryOrHoliday("holiday", hol.id, hol.title, val)}
+                        disabled={sendingEventId === `holiday:${hol.id}`}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-ueh-orange hover:bg-orange-600 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        <Send size={11} />
+                        <span>{sendingEventId === `holiday:${hol.id}` ? "Đang gửi..." : "Gửi thử"}</span>
+                      </button>
+                    </div>
+                    <textarea
+                      rows={5}
+                      value={val}
+                      onChange={(e) =>
+                        setHolidayTemplates((prev) => ({ ...prev, [hol.id]: e.target.value }))
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-[11px] leading-relaxed text-slate-700 focus:border-ueh focus:outline-none"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* TAB 5: NHẬT KÝ GỬI TIN                                                    */}

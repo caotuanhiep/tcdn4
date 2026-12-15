@@ -42,12 +42,18 @@ export interface ZaloBotConfig {
   autoBirthday?: boolean;
   autoPayment?: boolean;
   autoGuestbook?: boolean;
+  autoMemories?: boolean;
+  autoHolidays?: boolean;
+  useAiBirthday?: boolean;
+  useAiCheckin?: boolean;
   birthdayHour?: string;
   checkinTemplate?: string;
   registrationTemplate?: string;
   birthdayTemplate?: string;
   paymentTemplate?: string;
   guestbookTemplate?: string;
+  memoryTemplates?: Record<string, string>;
+  holidayTemplates?: Record<string, string>;
   groups?: ZaloGroupConfigItem[];
   updatedAt?: number;
   updatedBy?: string;
@@ -65,9 +71,14 @@ export const DEFAULT_ZALO_CONFIG: ZaloBotConfig = {
   autoBirthday: true,
   autoPayment: true,
   autoGuestbook: true,
-  checkinTemplate: `🎉 ỐI DỒI ÔI CẢ NHÀ ƠI!\nSau 15 năm 'mất tích', cựu sinh viên {ten} ({lop}){nghe_nghiep}{khu_vuc} vừa chính thức lộ diện điểm danh trên Alumni Hub!\n👉 Anh em cùng khóa vào 'soi' hồ sơ và kết nối lại ngay nào: https://tcdn4.top/#directory`,
+  autoMemories: true,
+  autoHolidays: true,
+  useAiBirthday: true,
+  useAiCheckin: true,
+  birthdayHour: "08:00",
+  checkinTemplate: `🎉 CHÀO ĐÓN ĐỒNG MÔN MỚI LỘ DIỆN TRÊN TCDN4 HUB!\nBạn {ten} ({lop}){que_quan}{nghe_nghiep}{khu_vuc} vừa chính thức điểm danh cập nhật hồ sơ cùng cả lớp!\n👉 Anh em cùng khóa vào chào hỏi và kết nối lại ngay nào: https://tcdn4.top/#directory`,
   registrationTemplate: `🔥 KÈO NÀY CĂNG ĐÂY ANH EM ƠI!\n👤 {ten} ({lop}){nguoi_nha} đã chính thức chốt slot họp mặt 15 năm tại Cơ sở B và rinh áo Polo size {size}!\n🍻 Đã có {tong_so} anh em lên thuyền sẵn sàng cụng ly ngày 12/12.\n👉 Ai chưa chốt thì vào lẹ kẻo hết bàn nhé: https://tcdn4.top/#event`,
-  birthdayTemplate: `🎂 ALO ALO CẢ NHÀ ƠI!\nHôm nay là sinh nhật của bạn {ten} ({lop})! 🎉\nThay mặt đại gia đình TCDN4 K33, chúc bạn tuổi mới ngày càng phong độ, tiền vào như nước Sông Sài Gòn, sự nghiệp thăng hoa và mãi giữ tinh thần trẻ khỏe thời sinh viên nhé! 🍻\n👉 Gửi lời chúc tới {ten}: https://tcdn4.top`,
+  birthdayTemplate: `🎂🎉 CHÚC MỪNG SINH NHẬT BẠN {ten} ({lop})! 🎉🎂\nThay mặt đại gia đình TCDN4 K33 UEH, chúc bạn tuổi mới thật nhiều sức khỏe, bình an, công việc thuận lợi và luôn giữ tinh thần vui vẻ thời sinh viên nhé! ❤️\n👉 Gửi lời chúc tới {ten}: {facebook}`,
   paymentTemplate: `🔔 [XÁC NHẬN CHUYỂN KHOẢN THÀNH CÔNG - SEPAY]\n━━━━━━━━━━━━━━━━━━━━\n👤 Thành viên: {ten} ({lop})\n💰 Số tiền: +{so_tien} VNĐ\n👕 Size áo: {size}\n🏦 Ngân hàng: {ngan_hang}\n📝 Nội dung: {noi_dung}\n⏰ Thời gian: {thoi_gian}\n🔢 Mã GD: {ma_gd}\n━━━━━━━━━━━━━━━━━━━━\n✨ Trạng thái: ĐÃ XÁC NHẬN 100% THAM GIA HỘI NGỘ 15 NĂM!\n🍻 Tiến độ hiện tại: {tong_so} anh em đã đăng ký ({da_xac_nhan} bạn đã xác nhận chuyển khoản)!\n🎉 Ban Liên Lạc xin trân trọng cảm ơn bạn đã hoàn tất đóng góp!`,
   guestbookTemplate: `💌 [LỜI NHẮN TỪ PHƯƠNG XA - SỔ LƯU BÚT TCDN4]\n━━━━━━━━━━━━━━━━━━━━\n👤 {ten} ({lop}) gửi lời nhắn thân thương tới đại gia đình K33:\n\n"{loi_nhan}"{ao_ship}\n\n❤️ Dù ở xa nhưng tình đồng môn TCDN4 vẫn luôn gần kề!\n👉 Xem & thả tim Sổ Lưu Bút tại: https://tcdn4.top/#guestbook`,
   groups: [
