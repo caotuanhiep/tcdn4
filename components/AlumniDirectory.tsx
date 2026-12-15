@@ -558,17 +558,17 @@ export default function AlumniDirectory({
                 <div
                   key={member.id}
                   onClick={() => openMemberModal(member)}
-                  className={`group relative flex flex-col justify-between rounded-2xl ${cardBorder} ${gradientBg} p-2 sm:p-2.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md cursor-pointer`}
+                  className={`group relative flex flex-col justify-between rounded-xl sm:rounded-2xl ${cardBorder} ${gradientBg} p-2 sm:p-2.5 shadow-2xs transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md cursor-pointer`}
                 >
-                  <div>
-                    {/* Avatar lớn rõ mặt */}
+                  {/* Top: Avatar sắc nét (lớn hơn bản cũ nhưng gọn gàng không vỡ hình) + Thông tin súc tích */}
+                  <div className="flex items-center gap-2 sm:gap-3">
                     <div
-                      className={`relative aspect-square w-full overflow-hidden rounded-xl border border-white/80 shadow-2xs ${
+                      className={`relative flex h-14 w-14 sm:h-[68px] sm:w-[68px] shrink-0 items-center justify-center rounded-xl sm:rounded-2xl font-black text-sm sm:text-lg shadow-2xs overflow-hidden border border-white ring-1 ring-slate-200/70 ${
                         member.avatar_url
                           ? "bg-slate-100"
                           : member.is_checked_in
-                          ? "bg-gradient-to-br from-ueh via-ueh-light to-ueh-orange"
-                          : "bg-gradient-to-br from-slate-100 via-slate-200/80 to-slate-100"
+                          ? "bg-gradient-to-br from-ueh via-ueh-light to-ueh-orange text-white"
+                          : "bg-slate-200 text-slate-600"
                       }`}
                     >
                       {member.avatar_url ? (
@@ -576,63 +576,48 @@ export default function AlumniDirectory({
                         <img
                           src={member.avatar_url}
                           alt={member.full_name}
+                          width={68}
+                          height={68}
                           loading="lazy"
                           decoding="async"
-                          className="h-full w-full object-cover object-[center_20%] transition-transform duration-300 group-hover:scale-105"
+                          className="h-full w-full object-cover object-[center_20%] transition-transform duration-200 group-hover:scale-105"
                         />
                       ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center">
-                          <span
-                            className={`text-2xl sm:text-4xl font-black tracking-tight ${
-                              member.is_checked_in ? "text-white" : "text-slate-500"
-                            }`}
-                          >
-                            {getAvatarInitials(member.full_name)}
-                          </span>
-                          {!member.is_checked_in && (
-                            <span className="mt-1 rounded-full bg-white/80 px-2 py-0.5 text-[9px] font-semibold text-slate-500">
-                              Chưa điểm danh
-                            </span>
-                          )}
-                        </div>
+                        getAvatarInitials(member.full_name)
                       )}
-
-                      {/* Badge lớp & vai trò góc trên trái */}
-                      <div className="absolute left-1.5 top-1.5 flex items-center gap-1">
-                        <span className="rounded-md bg-white/95 backdrop-blur-xs px-1.5 py-0.5 text-[9px] sm:text-[10px] font-black text-ueh shadow-xs">
-                          {member.class_name}
-                        </span>
-                        {(member.role === "committee" || member.role === "admin") && (
-                          <span className="rounded-md bg-amber-500/95 text-white px-1.5 py-0.5 text-[8px] sm:text-[9px] font-black uppercase shadow-xs">
-                            {member.role === "admin" ? "Admin" : "BLL"}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Badge đã điểm danh góc trên phải */}
-                      {member.is_checked_in && (
-                        <span
-                          className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-xs ring-2 ring-white"
-                          title="Đã điểm danh Hub"
-                        >
-                          <CheckCircle2 size={12} />
-                        </span>
-                      )}
-
                       {user && member.matched_profile_id && user.id === member.matched_profile_id && (
-                        <span className="absolute bottom-1.5 right-1.5 rounded-md bg-emerald-600/95 px-1.5 py-0.5 text-[9px] font-black text-white shadow-xs">
+                        <span className="absolute bottom-0 right-0 rounded-tl-md bg-emerald-600 px-1 text-[7px] font-black text-white">
                           Bạn
                         </span>
                       )}
                     </div>
 
-                    {/* Thông tin ngắn gọn dưới ảnh */}
-                    <div className="mt-2 px-0.5">
-                      <h3 className="text-xs sm:text-[13px] font-extrabold text-slate-900 group-hover:text-ueh transition-colors line-clamp-1">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="rounded bg-white/95 px-1.5 py-0.2 text-[9px] font-black text-ueh border border-slate-200/90">
+                            {member.class_name}
+                          </span>
+                          {(member.role === "committee" || member.role === "admin") && (
+                            <span className="rounded bg-amber-500 text-white px-1 py-0.2 text-[8px] font-black uppercase">
+                              {member.role === "admin" ? "Admin" : "BLL"}
+                            </span>
+                          )}
+                        </div>
+                        {member.is_checked_in && (
+                          <CheckCircle2
+                            size={13}
+                            className="text-emerald-600 shrink-0"
+                            aria-label="Đã điểm danh Hub"
+                          />
+                        )}
+                      </div>
+
+                      <h3 className="text-xs sm:text-[13px] font-extrabold text-slate-900 group-hover:text-ueh transition-colors line-clamp-1 mt-0.5">
                         {member.full_name}
                       </h3>
                       <p
-                        className={`text-[10px] sm:text-[11px] line-clamp-1 mt-0.5 ${
+                        className={`text-[10px] sm:text-[11px] line-clamp-1 ${
                           hasCareerInfo ? "font-semibold text-slate-700" : "font-medium text-slate-500 italic"
                         }`}
                       >

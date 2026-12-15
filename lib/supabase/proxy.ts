@@ -56,7 +56,7 @@ export async function updateSession(request: NextRequest) {
 
   if ((path === "/admin" || path.startsWith("/admin/")) && user) {
     const email = (user.email || "").toLowerCase();
-    const isSuperAdmin = email === "caotuanhiep@gmail.com" || email.includes("admin");
+    const isSuperAdmin = email === "caotuanhiep@gmail.com";
     if (!isSuperAdmin) {
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       const roleReader = serviceKey

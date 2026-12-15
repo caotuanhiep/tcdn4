@@ -6,7 +6,6 @@ import { AlumniDataProvider } from "@/components/AlumniDataProvider";
 import { ToastProvider } from "@/components/ToastProvider";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import ZaloWidget from "@/components/ZaloWidget";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import TeacherSecurityModal from "@/components/TeacherSecurityModal";
 import ChristmasSnow from "@/components/ChristmasSnow";
@@ -22,7 +21,6 @@ export const viewport: Viewport = {
   themeColor: "#003B5C",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export const metadata: Metadata = {
@@ -107,6 +105,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className={`${inter.variable} h-full antialiased`}>
+      <head>
+        <link
+          rel="preconnect"
+          href="https://tijbvigtbmecwgoacdlu.supabase.co"
+          crossOrigin="anonymous"
+        />
+        <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
+      </head>
       <body className={`${inter.className} font-sans flex min-h-full flex-col pb-16 md:pb-0`}>
         <ToastProvider>
           <AlumniDataProvider>

@@ -4,25 +4,39 @@ import { BUCKET_NAME, NO_CACHE_HEADERS } from "@/lib/alumni-server";
 import { DEFAULT_COMMITTEE_MEMBERS, type CommitteeMember } from "@/lib/committee";
 
 const COMMITTEE_PATH = "settings/committee.json";
+const COMMITTEE_CACHE_TTL_MS = 60_000;
+let cachedCommittee: { data: CommitteeMember[]; at: number } | null = null;
+const PUBLIC_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300",
+};
 
-async function loadCommitteeCloud(req?: NextRequest): Promise<CommitteeMember[]> {
+async function loadCommitteeCloud(req?: NextRequest, bypassCache = false): Promise<CommitteeMember[]> {
+  if (!bypassCache && cachedCommittee && Date.now() - cachedCommittee.at < COMMITTEE_CACHE_TTL_MS) {
+    return cachedCommittee.data;
+  }
   const supabase = getServerSupabase(req);
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(COMMITTEE_PATH);
+    if (!error && data) {
+      const parsed = JSON.parse(await data.text());
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cachedCommittee = { data: parsed, at: Date.now() };
+        return parsed;
+      }
+    }
+  } catch {}
+
   try {
     const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(COMMITTEE_PATH);
     if (pub?.publicUrl) {
       const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const parsed = JSON.parse(await res.text());
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cachedCommittee = { data: parsed, at: Date.now() };
+          return parsed;
+        }
       }
-    }
-  } catch {}
-
-  try {
-    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(COMMITTEE_PATH);
-    if (!error && data) {
-      const parsed = JSON.parse(await data.text());
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
   } catch {}
 
@@ -30,8 +44,12 @@ async function loadCommitteeCloud(req?: NextRequest): Promise<CommitteeMember[]>
 }
 
 export async function GET(req: NextRequest) {
-  const members = await loadCommitteeCloud(req);
-  return NextResponse.json({ success: true, members }, { headers: NO_CACHE_HEADERS });
+  const bypass = req.nextUrl.searchParams.has("t");
+  const members = await loadCommitteeCloud(req, bypass);
+  return NextResponse.json(
+    { success: true, members },
+    { headers: bypass ? NO_CACHE_HEADERS : PUBLIC_CACHE_HEADERS }
+  );
 }
 
 export async function PUT(req: NextRequest) {
@@ -69,6 +87,7 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    cachedCommittee = { data: members, at: Date.now() };
     return NextResponse.json({ success: true, members }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     return NextResponse.json(

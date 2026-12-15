@@ -17,6 +17,7 @@ import {
   removeRegistrationFromManifest,
   saveManifestRegistrations,
 } from "@/lib/alumni-server";
+import { checkRateLimit, isSuspiciousScraperRequest } from "@/lib/rate-limit";
 
 export type { RegistrationItem };
 
@@ -33,13 +34,38 @@ export async function saveRegistrations(
   return res.ok;
 }
 
-// GET /api/registrations - Lấy danh sách đăng ký hợp nhất trực tiếp từ DB + Cloud manifest
+// GET /api/registrations - Lấy danh sách đăng ký hợp nhất trực tiếp từ DB + Cloud manifest (ẩn PII với khách)
 export async function GET(req: NextRequest) {
+  if (isSuspiciousScraperRequest(req)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403, headers: NO_CACHE_HEADERS });
+  }
+  const rl = checkRateLimit(req, "registrations-get", { limit: 40, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu" }, { status: 429, headers: NO_CACHE_HEADERS });
+  }
+
   try {
     const supabase = getServerSupabase(req);
-    const items = await loadMergedRegistrations(supabase);
+    const [viewer, items] = await Promise.all([
+      getRequestUser(req),
+      loadMergedRegistrations(supabase),
+    ]);
+    const isDevAdmin =
+      process.env.NODE_ENV === "development" &&
+      req.cookies.get("tcdn4_dev_mode")?.value === "admin";
+    const canSeeMemberPii = Boolean(viewer || isDevAdmin);
+    const canSeeAdminFields = isDevAdmin || (await isAdminUser(viewer, req));
+
+    const safeItems = items.map((r) => ({
+      ...r,
+      phone: canSeeMemberPii ? r.phone : "",
+      address: canSeeMemberPii ? r.address : "",
+      paymentRef: canSeeAdminFields ? r.paymentRef : undefined,
+      note: canSeeAdminFields ? r.note : undefined,
+    }));
+
     return NextResponse.json(
-      { success: true, registrations: items, items },
+      { success: true, registrations: safeItems, items: safeItems },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {
@@ -50,11 +76,28 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/registrations - Lưu/cập nhật đăng ký tham gia 15 năm trực tiếp vào DB + Cloud manifest
+// POST /api/registrations - Lưu/cập nhật đăng ký tham gia 15 năm (yêu cầu đăng nhập hoặc Admin)
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, "registrations-post", { limit: 15, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu" }, { status: 429, headers: NO_CACHE_HEADERS });
+  }
+
   try {
     const supabase = getServerSupabase(req);
     const requestUser = await getRequestUser(req);
+    const isDevAdmin =
+      process.env.NODE_ENV === "development" &&
+      req.cookies.get("tcdn4_dev_mode")?.value === "admin";
+    const callerIsAdmin = isDevAdmin || (await isAdminUser(requestUser, req));
+
+    if (!requestUser && !callerIsAdmin) {
+      return NextResponse.json(
+        { success: false, error: "Vui lòng đăng nhập tài khoản cựu sinh viên để đăng ký." },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     const body = await req.json();
     const {
       fullName,
@@ -79,7 +122,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const regId = String(body.id || requestUser?.id || `reg-${Date.now()}`);
+    // Thành viên thường chỉ được tạo/cập nhật phiếu của chính ID mình (không được ghi đè người khác)
+    const regId = callerIsAdmin
+      ? String(body.id || requestUser?.id || `reg-${Date.now()}`)
+      : String(requestUser!.id);
     const cleanPhone = cleanPhoneDigits(phone);
 
     const resolvedRegType: "attending" | "attending_free" | "shirt_only" =

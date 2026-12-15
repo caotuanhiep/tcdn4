@@ -7,6 +7,11 @@ export const DEFAULT_REUNION_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
 
 const YEARBOOK_STORAGE_PATH = "settings/yearbook-15y.json";
+const YEARBOOK_CACHE_TTL_MS = 30_000;
+let cachedYearbook: { data: YearbookConfig; at: number } | null = null;
+const PUBLIC_SHORT_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120",
+};
 
 export interface YearbookVideoItem {
   id: string;
@@ -89,14 +94,19 @@ function parseYearbookConfig(parsed: any): YearbookConfig {
   };
 }
 
-async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConfig> {
+async function loadYearbookCloud(supabase: SupabaseClient, bypassCache = false): Promise<YearbookConfig> {
+  if (!bypassCache && cachedYearbook && Date.now() - cachedYearbook.at < YEARBOOK_CACHE_TTL_MS) {
+    return cachedYearbook.data;
+  }
   // Ưu tiên tải trực tiếp qua Supabase SDK để tránh CDN trả bản JSON cache cũ khi upload liên tiếp
   try {
     const { data, error } = await supabase.storage.from(BUCKET_NAME).download(YEARBOOK_STORAGE_PATH);
     if (!error && data) {
       const parsed = JSON.parse(await data.text());
       if (parsed && typeof parsed === "object") {
-        return parseYearbookConfig(parsed);
+        const cfg = parseYearbookConfig(parsed);
+        cachedYearbook = { data: cfg, at: Date.now() };
+        return cfg;
       }
     }
   } catch {}
@@ -108,7 +118,9 @@ async function loadYearbookCloud(supabase: SupabaseClient): Promise<YearbookConf
       if (res.ok) {
         const parsed = JSON.parse(await res.text());
         if (parsed && typeof parsed === "object") {
-          return parseYearbookConfig(parsed);
+          const cfg = parseYearbookConfig(parsed);
+          cachedYearbook = { data: cfg, at: Date.now() };
+          return cfg;
         }
       }
     }
@@ -130,6 +142,7 @@ async function saveYearbookCloud(
         cacheControl: "0",
       });
     if (error) return { ok: false, error: error.message };
+    cachedYearbook = { data: config, at: Date.now() };
     return { ok: true };
   } catch (err: any) {
     return { ok: false, error: err?.message || String(err) };
@@ -139,9 +152,13 @@ async function saveYearbookCloud(
 // GET /api/yearbook - Đọc cấu hình Sổ Kỷ Yếu 15 năm (link Drive ảnh gốc & danh sách video kỷ niệm)
 export async function GET(req: NextRequest) {
   try {
+    const bypass = req.nextUrl.searchParams.has("t");
     const supabase = getServerSupabase(req);
-    const yearbook = await loadYearbookCloud(supabase);
-    return NextResponse.json({ success: true, yearbook }, { headers: NO_CACHE_HEADERS });
+    const yearbook = await loadYearbookCloud(supabase, bypass);
+    return NextResponse.json(
+      { success: true, yearbook },
+      { headers: bypass ? NO_CACHE_HEADERS : PUBLIC_SHORT_CACHE_HEADERS }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || "Không tải được dữ liệu Sổ Kỷ Yếu" },

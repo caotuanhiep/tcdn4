@@ -403,7 +403,7 @@ export default function ProfileModal({
     if (wasAlreadyCheckedIn || !fullName.trim()) return false;
 
     try {
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -525,7 +525,7 @@ export default function ProfileModal({
       // Luôn gọi /api/zalo-bot — server tự chống trùng theo settings/zalo-registrations.json
       // (bảo đảm lần đầu chốt Bước 2 LUÔN bắn tin, còn lần sau đổi size áo sẽ không spam)
       try {
-        await fetch("/api/zalo-bot", {
+        await authFetch("/api/zalo-bot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -604,7 +604,7 @@ export default function ProfileModal({
       }
 
       try {
-        await fetch("/api/zalo-bot", {
+        await authFetch("/api/zalo-bot", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -673,7 +673,7 @@ export default function ProfileModal({
 
         // Đẩy luôn lời nhắn lưu bút của thành viên không đi được sang nhóm Zalo
         try {
-          await fetch("/api/zalo-bot", {
+          await authFetch("/api/zalo-bot", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

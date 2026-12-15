@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser, getServerSupabase, requireAdmin } from "@/lib/supabase/requestAuth";
 import { BUCKET_NAME, NO_CACHE_HEADERS } from "@/lib/alumni-server";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const GUESTBOOK_PATH = "settings/guestbook.json";
 
@@ -57,6 +58,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, "guestbook-post", { limit: 10, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu, vui lòng thử lại sau." }, { status: 429, headers: NO_CACHE_HEADERS });
+  }
   try {
     const user = await getRequestUser(req);
     const isDevAdmin =
@@ -132,6 +137,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const rl = checkRateLimit(req, "guestbook-like", { limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều thao tác thả tim" }, { status: 429, headers: NO_CACHE_HEADERS });
+  }
   try {
     const body = await req.json();
     const id = String(body?.id || "");

@@ -1,8 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { loadRegistrations, saveRegistrations } from "@/app/api/registrations/route";
 import { loadBankConfigServer } from "@/lib/bank-server";
 import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
+import { requireAdmin } from "@/lib/supabase/requestAuth";
+import { getInternalApiSecret } from "@/lib/internal-secret";
 import fs from "fs";
 import path from "path";
 
@@ -252,7 +254,14 @@ function scoreMemberMatch(
   return { score: 0, reason: "none" };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { success: false, error: auth.error },
+      { status: auth.status, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   const logs = await loadSepayLogs();
   return NextResponse.json(
     {
@@ -636,9 +645,12 @@ export async function POST(request: Request) {
     try {
       const origin = new URL(request.url).origin;
       const siteUrl = origin && !origin.includes("localhost") ? origin : (process.env.NEXT_PUBLIC_SITE_URL || origin || "https://tcdn4.top");
+      const internalHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      const internalSecret = getInternalApiSecret();
+      if (internalSecret) internalHeaders["x-internal-secret"] = internalSecret;
       await fetch(`${siteUrl}/api/zalo-bot`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: internalHeaders,
         body: JSON.stringify({
           type: "payment",
           fullName: matchedName,

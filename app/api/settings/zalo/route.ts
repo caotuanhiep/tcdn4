@@ -68,7 +68,7 @@ export const DEFAULT_ZALO_CONFIG: ZaloBotConfig = {
   aiModel: "claude-sonnet-4-6",
   autoCheckin: true,
   autoRegistration: true,
-  autoBirthday: true,
+  autoBirthday: false,
   autoPayment: true,
   autoGuestbook: true,
   autoMemories: true,

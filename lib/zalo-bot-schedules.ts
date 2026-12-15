@@ -185,10 +185,14 @@ export const MAJOR_HOLIDAYS: MajorHolidayItem[] = [
   },
 ];
 
+export const UNCHECKED_BIRTHDAY_PS =
+  "P/S: Hiện tại bạn chưa Checkin, nếu ai có thông tin thì update và báo bạn điểm danh tại website TC4 Alumni Hub nhé: https://tcdn4.top/#directory";
+
 export function getVietnamDateParts(date = new Date()): {
   year: number;
   month: number;
   day: number;
+  hour: number;
   isoDate: string;
   display: string;
 } {
@@ -197,14 +201,19 @@ export function getVietnamDateParts(date = new Date()): {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
   }).formatToParts(date);
   const year = Number(parts.find((p) => p.type === "year")?.value) || date.getFullYear();
   const month = Number(parts.find((p) => p.type === "month")?.value) || date.getMonth() + 1;
   const day = Number(parts.find((p) => p.type === "day")?.value) || date.getDate();
+  const rawHour = Number(parts.find((p) => p.type === "hour")?.value);
+  const hour = Number.isFinite(rawHour) ? rawHour % 24 : 0;
   return {
     year,
     month,
     day,
+    hour,
     isoDate: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
     display: `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`,
   };
@@ -358,9 +367,14 @@ export async function generatePersonalizedBirthdayWish(params: {
   }
 
   const fbUrl = (member?.facebook_url || "").trim();
+  const isUncheckedIn = Boolean(member && member.is_checked_in === false);
   const fbFooter = fbUrl
     ? `\n👉 Gửi lời chúc tới ${name} qua Facebook: ${fbUrl}`
+    : isUncheckedIn
+    ? ""
     : `\n👉 Xem danh bạ & gửi lời chúc: https://tcdn4.top/#directory`;
+  const uncheckedPs = isUncheckedIn ? `\n\n${UNCHECKED_BIRTHDAY_PS}` : "";
+  const fullFooter = `${fbFooter}${uncheckedPs}`;
 
   const prompt = `Bạn là trợ lý đại diện tập thể Cựu Sinh Viên Tài Chính Doanh Nghiệp 4, Khóa 33 Đại học Kinh tế TP.HCM (TCDN4 - K33 UEH).
 Hãy viết một tin nhắn chúc mừng sinh nhật đăng vào nhóm Zalo lớp cho bạn ${name} (Lớp ${className}), nhân dịp sinh nhật ngày ${dateDisplay}.
@@ -373,12 +387,12 @@ Yêu cầu QUAN TRỌNG:
 2. Nếu có thông tin công việc/nơi ở/gia đình phù hợp, khéo léo lồng ghép tự nhiên 1 chi tiết nhỏ để lời chúc có tâm (nếu không có nhiều thông tin thì viết lời chúc đồng môn chân thành, không bịa đặt).
 3. Không nhắc chuyện kêu gọi đóng tiền hay đi họp 12/12 nữa (vì sự kiện 12/12 đã qua), hãy hướng tới sự gắn kết lâu dài của đại gia đình K33.
 4. Độ dài 3–4 câu gọn gàng, dùng 2–4 emoji vừa phải (🎂, 🎉, ✨, ❤️).
-5. TUYỆT ĐỐI KHÔNG dùng Markdown (**in đậm**, *nghiêng*, [text](url)). Chỉ viết plain text sạch sẽ. Không tự thêm link URL (hệ thống sẽ tự gắn link Facebook ở cuối).`;
+5. TUYỆT ĐỐI KHÔNG dùng Markdown (**in đậm**, *nghiêng*, [text](url)). Chỉ viết plain text sạch sẽ. Không tự thêm link URL hay P/S (hệ thống sẽ tự gắn link Facebook và P/S ở cuối).`;
 
   const ai = await callAiText(prompt, { apiKey, model, maxTokens: 380 });
   if (ai?.text) {
     return {
-      wish: `${ai.text.trim()}${fbFooter}`,
+      wish: `${ai.text.trim()}${fullFooter}`,
       provider: ai.provider,
     };
   }
@@ -395,8 +409,9 @@ Yêu cầu QUAN TRỌNG:
         .replace(/\{lop\}/g, className)
         .replace(/\{facebook\}/g, fbUrl || "https://tcdn4.top/#directory")
     );
+    const withFb = fbUrl && !rendered.includes(fbUrl) ? `${rendered}${fbFooter}` : rendered;
     return {
-      wish: fbUrl && !rendered.includes(fbUrl) ? `${rendered}${fbFooter}` : rendered,
+      wish: isUncheckedIn && !withFb.includes("P/S:") ? `${withFb}${uncheckedPs}` : withFb,
       provider: "template",
     };
   }
@@ -404,7 +419,7 @@ Yêu cầu QUAN TRỌNG:
   const defaultWish =
     `🎂🎉 CHÚC MỪNG SINH NHẬT BẠN ${name.toUpperCase()} (${className})! 🎉🎂\n\n` +
     `Thay mặt đại gia đình TCDN4 - K33 UEH, chúc ${name} tuổi mới thật nhiều sức khỏe, bình an và luôn rạng rỡ năng lượng tích cực.${careerHint}\n\n` +
-    `Mong rằng dù ở đâu, tình bạn thời sinh viên UEH của chúng ta vẫn luôn ấm áp và gắn kết bền lâu! ❤️${fbFooter}`;
+    `Mong rằng dù ở đâu, tình bạn thời sinh viên UEH của chúng ta vẫn luôn ấm áp và gắn kết bền lâu! ❤️${fullFooter}`;
 
   return { wish: defaultWish, provider: "template" };
 }

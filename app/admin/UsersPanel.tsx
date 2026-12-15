@@ -272,7 +272,7 @@ export default function UsersPanel() {
 
       if (newMember.register_event && newMember.notify_zalo) {
         try {
-          await fetch("/api/zalo-bot", {
+          await authFetch("/api/zalo-bot", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

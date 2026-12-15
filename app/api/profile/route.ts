@@ -3,6 +3,7 @@ import {
   getRequestUser,
   getServerSupabase,
   isAdminUser,
+  requireAdmin,
   SUPER_ADMIN_EMAIL,
 } from "@/lib/supabase/requestAuth";
 import {
@@ -14,9 +15,18 @@ import {
   syncProfileToRegistrations,
 } from "@/lib/alumni-server";
 import { normalizeDirectoryRegion } from "@/lib/alumni-directory";
+import { checkRateLimit, isSuspiciousScraperRequest } from "@/lib/rate-limit";
 
-// GET /api/profile?id=... hoặc /api/profile?all=true
+// GET /api/profile?id=... hoặc /api/profile?all=true (chỉ Admin)
 export async function GET(req: NextRequest) {
+  if (isSuspiciousScraperRequest(req)) {
+    return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403, headers: NO_CACHE_HEADERS });
+  }
+  const rl = checkRateLimit(req, "profile-get", { limit: 40, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu" }, { status: 429, headers: NO_CACHE_HEADERS });
+  }
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
@@ -24,6 +34,13 @@ export async function GET(req: NextRequest) {
     const supabase = getServerSupabase(req);
 
     if (all) {
+      const auth = await requireAdmin(req);
+      if (!auth.ok) {
+        return NextResponse.json(
+          { success: false, error: auth.error },
+          { status: auth.status, headers: NO_CACHE_HEADERS }
+        );
+      }
       const profiles = await loadProfilesFromDb(supabase);
       return NextResponse.json(
         { success: true, profiles },
@@ -37,6 +54,12 @@ export async function GET(req: NextRequest) {
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
+
+    const viewer = await getRequestUser(req);
+    const isDevAdmin =
+      process.env.NODE_ENV === "development" &&
+      req.cookies.get("tcdn4_dev_mode")?.value === "admin";
+    const canSeePii = Boolean(viewer || isDevAdmin);
 
     const { data, error } = await supabase
       .from("profiles")
@@ -58,8 +81,12 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const safeProfile = canSeePii
+      ? data
+      : { ...data, phone: null, delivery_address: null, birthday: null };
+
     return NextResponse.json(
-      { success: true, profile: data },
+      { success: true, profile: safeProfile },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {

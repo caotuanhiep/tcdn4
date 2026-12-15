@@ -331,7 +331,7 @@ export default function ZaloBotSettings() {
 
   // Sinh nhật
   const [birthdayMembers, setBirthdayMembers] = useState<BirthdayMember[]>([]);
-  const [autoBirthday, setAutoBirthday] = useState(true);
+  const [autoBirthday, setAutoBirthday] = useState(false);
   const [birthdayHour, setBirthdayHour] = useState("07:30");
   const [birthdayTemplate, setBirthdayTemplate] = useState(
     "🎂 ALO ALO CẢ NHÀ ƠI!\nHôm nay là sinh nhật của bạn {ten} ({lop})! 🎉\nThay mặt đại gia đình TCDN4 K33, chúc bạn tuổi mới ngày càng phong độ, tiền vào như nước Sông Sài Gòn, sự nghiệp thăng hoa và mãi giữ tinh thần trẻ khỏe thời sinh viên nhé! 🍻\n👉 Gửi lời chúc tới {ten}: https://tcdn4.top"
@@ -435,7 +435,7 @@ export default function ZaloBotSettings() {
       .catch(() => {});
 
     // Kiểm tra thông tin live bot từ Zalo Bot Platform
-    fetch("/api/zalo-bot", { cache: "no-store" })
+    authFetch("/api/zalo-bot", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (d?.botInfo) {
@@ -529,7 +529,7 @@ export default function ZaloBotSettings() {
       });
       setIsTokenValid(true);
 
-      const checkRes = await fetch("/api/zalo-bot", { cache: "no-store" });
+      const checkRes = await authFetch("/api/zalo-bot", { cache: "no-store" });
       const checkData = await checkRes.json().catch(() => null);
       if (checkData?.botInfo) {
         setBotLiveInfo(checkData.botInfo);
@@ -554,7 +554,7 @@ export default function ZaloBotSettings() {
     }
 
     try {
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -690,7 +690,7 @@ export default function ZaloBotSettings() {
         },
       };
 
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(testPayloads[scenario]),
@@ -757,7 +757,7 @@ export default function ZaloBotSettings() {
         ...(kind === "memory" ? { milestoneId: id } : { holidayId: id }),
         customMessage,
       };
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -806,7 +806,7 @@ export default function ZaloBotSettings() {
     if (!target) return;
     setLoadingAiBirthdayPreview(true);
     try {
-      const res = await fetch("/api/generate-birthday-wish", {
+      const res = await authFetch("/api/generate-birthday-wish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -874,7 +874,7 @@ export default function ZaloBotSettings() {
         }
       }
 
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1021,7 +1021,7 @@ export default function ZaloBotSettings() {
   const handleGenerateAiMessage = async () => {
     setIsAiGenerating(true);
     try {
-      const res = await fetch("/api/ai-writer", {
+      const res = await authFetch("/api/ai-writer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1057,7 +1057,7 @@ export default function ZaloBotSettings() {
     setIsAiChatLoading(true);
     setAiChatResponse(null);
     try {
-      const res = await fetch("/api/ai-writer", {
+      const res = await authFetch("/api/ai-writer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1123,7 +1123,7 @@ export default function ZaloBotSettings() {
       .join(", ");
 
     try {
-      const res = await fetch("/api/zalo-bot", {
+      const res = await authFetch("/api/zalo-bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1395,7 +1395,7 @@ export default function ZaloBotSettings() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
-                        fetch("/api/zalo-bot", { cache: "no-store" })
+                        authFetch("/api/zalo-bot", { cache: "no-store" })
                           .then((r) => r.json())
                           .then((d) => {
                             if (d?.botInfo) {
@@ -2579,22 +2579,35 @@ export default function ZaloBotSettings() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <label className="relative inline-flex items-center cursor-pointer">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
+                      autoBirthday
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-500 border-slate-200"
+                    }`}
+                  >
+                    {autoBirthday ? "Đang BẬT tự động" : "Đang TẮT (mặc định)"}
+                  </span>
+                  <label
+                    className="relative inline-flex items-center cursor-pointer"
+                    title="Bật/Tắt tự động gửi chúc mừng sinh nhật hằng ngày"
+                  >
                     <input
                       type="checkbox"
                       checked={autoBirthday}
                       onChange={(e) => {
-                        setAutoBirthday(e.target.checked);
-                        saveBotConfig({ autoBirthday: e.target.checked });
+                        const nextVal = e.target.checked;
+                        setAutoBirthday(nextVal);
+                        saveBotConfig({ autoBirthday: nextVal });
                       }}
                       className="sr-only peer"
                     />
-                    <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-ueh"></div>
+                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
                   </label>
                   <button
                     onClick={() => handleOpenAiAssistant("birthday")}
-                    className="inline-flex items-center gap-1 rounded-xl bg-pink-50 px-2.5 py-1 text-xs font-bold text-pink-700 border border-pink-200 hover:bg-pink-100"
+                    className="inline-flex items-center gap-1 rounded-xl bg-pink-50 px-2.5 py-1 text-xs font-bold text-pink-700 border border-pink-200 hover:bg-pink-100 cursor-pointer"
                   >
                     <Wand2 size={12} /> AI Viết Lời Chúc
                   </button>

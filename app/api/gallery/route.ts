@@ -227,9 +227,17 @@ async function loadManifest(client?: SupabaseClient): Promise<AlbumPhoto[]> {
   return DEFAULT_INITIAL_PHOTOS;
 }
 
+const GALLERY_CACHE_TTL_MS = 25_000;
+let cachedGalleryPayload: { photos: AlbumPhoto[]; taxonomy: GalleryTaxonomy; at: number } | null = null;
+
+function invalidateGalleryCache() {
+  cachedGalleryPayload = null;
+}
+
 // Helper: Lưu manifest ảnh lên Storage và local disk.
 // Trả về true nếu lưu thành công ít nhất 1 nơi (Cloud hoặc local disk khi chạy dev).
 async function saveManifest(photos: AlbumPhoto[], client?: SupabaseClient): Promise<boolean> {
+  invalidateGalleryCache();
   const cleanPhotos = dedupePhotos(photos);
   let localOk = false;
   let cloudOk = false;
@@ -316,6 +324,7 @@ async function loadTaxonomy(client?: SupabaseClient): Promise<GalleryTaxonomy> {
 
 // Helper: Lưu taxonomy lên local disk và Supabase Storage
 async function saveTaxonomy(taxonomy: GalleryTaxonomy, client?: SupabaseClient): Promise<boolean> {
+  invalidateGalleryCache();
   const taxWithTimestamp: GalleryTaxonomy = {
     ...taxonomy,
     updatedAt: taxonomy.updatedAt || Date.now(),
@@ -370,6 +379,19 @@ async function trySaveToDbTable(photo: AlbumPhoto) {
 // GET /api/gallery - Lấy toàn bộ ảnh và taxonomy từ Cloud (công khai, không cần đăng nhập)
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url); // Dynamic read
+  const bypass = searchParams.has("t");
+
+  if (!bypass && cachedGalleryPayload && Date.now() - cachedGalleryPayload.at < GALLERY_CACHE_TTL_MS) {
+    return NextResponse.json(
+      { success: true, photos: cachedGalleryPayload.photos, taxonomy: cachedGalleryPayload.taxonomy },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120",
+        },
+      }
+    );
+  }
+
   const supabase = getSupabaseForRequest(req);
   const [photos, taxonomy] = await Promise.all([
     loadManifest(supabase),
@@ -388,14 +410,20 @@ export async function GET(req: NextRequest) {
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
 
+  cachedGalleryPayload = { photos: sorted, taxonomy, at: Date.now() };
+
   return NextResponse.json(
     { success: true, photos: sorted, taxonomy },
     {
-      headers: {
-        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-        Pragma: "no-cache",
-        Expires: "0",
-      },
+      headers: bypass
+        ? {
+            "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+            Pragma: "no-cache",
+            Expires: "0",
+          }
+        : {
+            "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120",
+          },
     }
   );
 }

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import fs from "fs";
 import path from "path";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
 import type { Profile } from "@/types/database";
 import {
   type DirectoryMember,
@@ -16,6 +17,18 @@ export const BUCKET_NAME = "alumni-media";
 export const REGISTRATIONS_MANIFEST_PATH = "registrations/registrations-manifest.json";
 export const DIRECTORY_MASTER_PATH = "directory/alumni-master.json";
 const LOCAL_DIRECTORY_MASTER_PATH = path.join(process.cwd(), "data", "alumni-master.json");
+
+// Bộ đệm ngắn hạn trong RAM phía server để tăng tốc tải trang (tự xóa ngay khi có thao tác ghi)
+const SERVER_CACHE_TTL_MS = 25_000;
+let cachedManifest: { data: RegistrationItem[]; at: number } | null = null;
+let cachedDirectoryMaster: { data: MasterDirectoryEntry[]; at: number } | null = null;
+let cachedAuthEmailMap: { data: Map<string, string>; at: number } | null = null;
+
+export function invalidateAlumniServerCache() {
+  cachedManifest = null;
+  cachedDirectoryMaster = null;
+  cachedAuthEmailMap = null;
+}
 
 export const VALID_PROFILE_COLUMNS = [
   "id",
@@ -212,64 +225,37 @@ export async function loadProfilesFromDb(client?: SupabaseClient): Promise<Profi
 }
 
 /**
- * Đọc danh sách manifest đăng ký/thanh toán từ Supabase Storage (Cloud).
+ * Đọc danh sách manifest đăng ký/thanh toán từ Private Bucket (`alumni-private`).
+ * Tự động di cư bản cũ từ bucket public nếu còn sót và xóa bản lộ công khai.
  */
 export async function loadManifestRegistrations(client?: SupabaseClient): Promise<RegistrationItem[]> {
+  if (cachedManifest && Date.now() - cachedManifest.at < SERVER_CACHE_TTL_MS) {
+    return cachedManifest.data.map((r) => ({ ...r }));
+  }
   const supabase = client || getSupabaseAdmin();
-
   try {
-    const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(REGISTRATIONS_MANIFEST_PATH);
-    if (pub?.publicUrl) {
-      const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
-      if (res.ok) {
-        const parsed = JSON.parse(await res.text());
-        if (Array.isArray(parsed)) return parsed;
-      }
+    const parsed = await readPrivateJson<RegistrationItem[]>(REGISTRATIONS_MANIFEST_PATH, supabase);
+    if (Array.isArray(parsed)) {
+      cachedManifest = { data: parsed, at: Date.now() };
+      return parsed.map((r) => ({ ...r }));
     }
-  } catch {
-    // fallback download SDK
-  }
-
-  try {
-    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(REGISTRATIONS_MANIFEST_PATH);
-    if (!error && data) {
-      const parsed = JSON.parse(await data.text());
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // empty
-  }
-
+  } catch {}
   return [];
 }
 
 /**
- * Lưu manifest đăng ký/thanh toán lên Supabase Storage (Cloud).
+ * Lưu manifest đăng ký/thanh toán vào Private Bucket (`alumni-private`) và xóa bản public cũ nếu có.
  */
 export async function saveManifestRegistrations(
   items: RegistrationItem[],
   client?: SupabaseClient
 ): Promise<{ ok: boolean; error?: string }> {
   const supabase = client || getSupabaseAdmin();
-  const json = JSON.stringify(items, null, 2);
-
-  try {
-    const { error } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(REGISTRATIONS_MANIFEST_PATH, Buffer.from(json, "utf-8"), {
-        contentType: "application/json; charset=utf-8",
-        upsert: true,
-        cacheControl: "0",
-      });
-    if (error) {
-      console.error("[saveManifestRegistrations] Storage upload error:", error.message);
-      return { ok: false, error: error.message };
-    }
-    return { ok: true };
-  } catch (err: any) {
-    console.error("[saveManifestRegistrations] Exception:", err?.message || err);
-    return { ok: false, error: err?.message || String(err) };
+  const res = await writePrivateJson(REGISTRATIONS_MANIFEST_PATH, items, supabase);
+  if (res.ok) {
+    cachedManifest = { data: items.map((r) => ({ ...r })), at: Date.now() };
   }
+  return res;
 }
 
 /**
@@ -597,57 +583,39 @@ export async function removeZaloCheckinRecords(
 
   for (const storagePath of [ZALO_CHECKINS_PATH, ZALO_REGISTRATIONS_NOTIFIED_PATH]) {
     try {
-      let list: string[] = [];
-      const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(storagePath);
-      if (pub?.publicUrl) {
-        const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
-        if (res.ok) {
-          const parsed = JSON.parse(await res.text());
-          if (Array.isArray(parsed)) list = parsed;
-        }
-      }
+      const parsed = await readPrivateJson<string[]>(storagePath, supabase);
+      const list = Array.isArray(parsed) ? parsed : [];
       if (list.length === 0) continue;
 
       const next = list.filter((k) => !keysToRemove.has(k));
       if (next.length === list.length) continue;
 
-      await supabase.storage
-        .from(BUCKET_NAME)
-        .upload(storagePath, Buffer.from(JSON.stringify(next, null, 2), "utf-8"), {
-          contentType: "application/json; charset=utf-8",
-          upsert: true,
-          cacheControl: "0",
-        });
+      await writePrivateJson(storagePath, next, supabase);
     } catch {}
   }
 }
 
 export async function loadDirectoryMaster(client?: SupabaseClient): Promise<MasterDirectoryEntry[]> {
+  if (cachedDirectoryMaster && Date.now() - cachedDirectoryMaster.at < SERVER_CACHE_TTL_MS) {
+    return cachedDirectoryMaster.data.map((m) => ({ ...m }));
+  }
+
   const supabase = client || getSupabaseAdmin();
-
   try {
-    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(DIRECTORY_MASTER_PATH);
-    if (!error && data) {
-      const parsed = JSON.parse(await data.text());
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed as MasterDirectoryEntry[];
-    }
-  } catch {}
-
-  try {
-    const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(DIRECTORY_MASTER_PATH);
-    if (pub?.publicUrl) {
-      const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
-      if (res.ok) {
-        const parsed = JSON.parse(await res.text());
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed as MasterDirectoryEntry[];
-      }
+    const parsed = await readPrivateJson<MasterDirectoryEntry[]>(DIRECTORY_MASTER_PATH, supabase);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      cachedDirectoryMaster = { data: parsed, at: Date.now() };
+      return parsed.map((m) => ({ ...m }));
     }
   } catch {}
 
   try {
     if (fs.existsSync(LOCAL_DIRECTORY_MASTER_PATH)) {
       const parsed = JSON.parse(fs.readFileSync(LOCAL_DIRECTORY_MASTER_PATH, "utf-8"));
-      if (Array.isArray(parsed)) return parsed as MasterDirectoryEntry[];
+      if (Array.isArray(parsed)) {
+        cachedDirectoryMaster = { data: parsed, at: Date.now() };
+        return (parsed as MasterDirectoryEntry[]).map((m) => ({ ...m }));
+      }
     }
   } catch {}
 
@@ -664,15 +632,9 @@ export async function saveDirectoryMaster(
 
   try {
     const supabase = client || getSupabaseAdmin();
-    const { error } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(DIRECTORY_MASTER_PATH, Buffer.from(json, "utf-8"), {
-        contentType: "application/json; charset=utf-8",
-        upsert: true,
-        cacheControl: "0",
-      });
-    if (error) {
-      cloudErr = error.message;
+    const saved = await writePrivateJson(DIRECTORY_MASTER_PATH, entries, supabase);
+    if (!saved.ok) {
+      cloudErr = saved.error;
     } else {
       cloudOk = true;
     }
@@ -688,10 +650,17 @@ export async function saveDirectoryMaster(
     localOk = true;
   } catch {}
 
-  return cloudOk || localOk ? { ok: true } : { ok: false, error: cloudErr || "Lỗi lưu danh bạ" };
+  if (cloudOk || localOk) {
+    cachedDirectoryMaster = { data: entries.map((m) => ({ ...m })), at: Date.now() };
+    return { ok: true };
+  }
+  return { ok: false, error: cloudErr || "Lỗi lưu danh bạ" };
 }
 
 export async function loadAuthEmailMap(client?: SupabaseClient): Promise<Map<string, string>> {
+  if (cachedAuthEmailMap && Date.now() - cachedAuthEmailMap.at < 60_000) {
+    return new Map(cachedAuthEmailMap.data);
+  }
   const map = new Map<string, string>();
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return map;
   try {
@@ -701,6 +670,7 @@ export async function loadAuthEmailMap(client?: SupabaseClient): Promise<Map<str
       for (const u of data.users) {
         if (u.id && u.email) map.set(u.id, u.email.toLowerCase());
       }
+      cachedAuthEmailMap = { data: new Map(map), at: Date.now() };
     }
   } catch {}
   return map;

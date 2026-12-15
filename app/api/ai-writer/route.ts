@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { loadZaloBotConfig } from "@/app/api/settings/zalo/route";
 import { getAlumniDatabaseContext } from "@/lib/ai-database-context";
 import { formatPlainTextForZalo } from "@/lib/zalo-format";
+import { requireAdmin } from "@/lib/supabase/requestAuth";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 interface AiWriterRequest {
   topic?: string;
@@ -48,6 +50,14 @@ const SYNTHESIZERS: Record<string, (topic: string, name?: string, cls?: string) 
 };
 
 export async function POST(req: NextRequest) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) {
+    return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+  }
+  const rl = checkRateLimit(req, "ai-writer", { limit: 20, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu AI, thử lại sau ít phút" }, { status: 429 });
+  }
   try {
     const body: AiWriterRequest = await req.json();
     const { topic = "", tone = "funny", memberName, className, details, apiKey, model: requestedModel } = body;

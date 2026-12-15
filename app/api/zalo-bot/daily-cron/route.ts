@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { loadZaloBotConfig } from "@/app/api/settings/zalo/route";
+import { sendZaloBotMessage } from "@/app/api/zalo-bot/route";
 import {
   loadAuthEmailMap,
   loadDirectoryMaster,
@@ -18,6 +20,14 @@ import {
 import { formatPlainTextForZalo } from "@/lib/zalo-format";
 
 const DAILY_SENT_LOG_PATH = "settings/zalo-daily-sent.json";
+const CLOUD_WEBHOOK_LOGS_PATH = "settings/zalo-webhook-logs.json";
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 function parseMonthDay(raw?: string | null): { month: number; day: number } | null {
   if (!raw) return null;
@@ -33,33 +43,53 @@ async function sendToZaloGroups(
   botToken: string,
   groups: Array<{ chatId?: string; name: string; receiveBirthday?: boolean }>,
   text: string
-): Promise<number> {
-  if (!botToken) return 0;
+): Promise<{ okCount: number; results: Array<{ group: string; ok: boolean; error: string | null }> }> {
+  if (!botToken) return { okCount: 0, results: [] };
   const targets = groups.filter((g) => g.chatId && g.receiveBirthday !== false);
-  const url = `https://bot-api.zaloplatforms.com/bot${botToken}/sendMessage`;
   let okCount = 0;
+  const results: Array<{ group: string; ok: boolean; error: string | null }> = [];
+
   for (const g of targets) {
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: g.chatId, text: formatPlainTextForZalo(text) }),
-      });
-      if (res.ok) okCount++;
-    } catch {}
+    const res = await sendZaloBotMessage(botToken, String(g.chatId), text);
+    results.push({ group: g.name, ok: res.ok, error: res.error || null });
+    if (res.ok) okCount++;
   }
-  return okCount;
+  return { okCount, results };
+}
+
+async function appendDailyCronLog(entry: Record<string, unknown>) {
+  try {
+    const existing = (await readPrivateJson<any[]>(CLOUD_WEBHOOK_LOGS_PATH).catch(() => [])) || [];
+    const list = Array.isArray(existing) ? existing : [];
+    list.unshift({ time: new Date().toISOString(), ...entry });
+    await writePrivateJson(CLOUD_WEBHOOK_LOGS_PATH, list.slice(0, 25));
+  } catch {}
 }
 
 async function runDailyBotCheck(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const dryRun = searchParams.get("dryRun") === "1";
+  const vn = getVietnamDateParts();
 
-  // Cho phép Vercel Cron (CRON_SECRET) hoặc Admin đang đăng nhập gọi
-  const cronSecret = process.env.CRON_SECRET;
+  // Xác thực 3 lớp:
+  // 1. CRON_SECRET (Bearer header) nếu đã cấu hình trên Vercel Env
+  // 2. Vercel Cron header nội bộ (x-vercel-cron: 1 hoặc user-agent vercel-cron) khi chưa đặt CRON_SECRET (chỉ cho chạy thật sau 07:00 VN, không trả preview/PII)
+  // 3. Admin đang đăng nhập (cho phép bấm Test / DryRun trong Admin Hub)
+  const cronSecret = (process.env.CRON_SECRET || "").trim();
   const authHeader = req.headers.get("authorization") || "";
-  const isCronAuthorized = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
-  if (!isCronAuthorized) {
+  const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const isSecretCron = Boolean(cronSecret && bearerToken && safeEqual(bearerToken, cronSecret));
+  const isVercelCronHeader =
+    !cronSecret &&
+    !dryRun &&
+    vn.hour >= 7 &&
+    (req.headers.get("x-vercel-cron") === "1" ||
+      (req.headers.get("user-agent") || "").toLowerCase().includes("vercel-cron"));
+
+  let isAdminCaller = false;
+  if (!isSecretCron && !isVercelCronHeader) {
     const adminCheck = await requireAdmin(req);
     if (!adminCheck.ok) {
       return NextResponse.json(
@@ -67,9 +97,9 @@ async function runDailyBotCheck(req: NextRequest) {
         { status: adminCheck.status }
       );
     }
+    isAdminCaller = true;
   }
 
-  const vn = getVietnamDateParts();
   const [botConfig, master, profiles, authEmailMap, sentKeysRaw] = await Promise.all([
     loadZaloBotConfig(),
     loadDirectoryMaster(),
@@ -90,12 +120,13 @@ async function runDailyBotCheck(req: NextRequest) {
     alreadySent: boolean;
     sentCount: number;
     preview: string;
+    errors?: string[];
   }> = [];
 
   let changedSentLog = false;
 
-  // 1. Sinh nhật hôm nay trên toàn bộ 132 thành viên
-  if (botConfig.autoBirthday !== false) {
+  // 1. Sinh nhật hôm nay trên toàn bộ 132 thành viên (mặc định TẮT, chỉ chạy khi Admin chủ động bật autoBirthday = true)
+  if (botConfig.autoBirthday === true) {
     const todayBirthdays = directory.filter((m) => {
       const md = parseMonthDay(m.birthday);
       return Boolean(md && md.month === vn.month && md.day === vn.day);
@@ -115,12 +146,22 @@ async function runDailyBotCheck(req: NextRequest) {
       });
 
       let sentCount = 0;
+      let errors: string[] = [];
       if (!dryRun && !alreadySent) {
-        sentCount = await sendToZaloGroups(botToken, groups, wish);
+        const res = await sendToZaloGroups(botToken, groups, wish);
+        sentCount = res.okCount;
+        errors = res.results.filter((r) => !r.ok && r.error).map((r) => `${r.group}: ${r.error}`);
         if (sentCount > 0) {
           sentKeys.add(key);
           changedSentLog = true;
         }
+        await appendDailyCronLog({
+          event: sentCount > 0 ? "daily_birthday_sent" : "daily_birthday_failed",
+          type: "birthday",
+          title: `Sinh nhật: ${member.full_name} (${member.class_name})`,
+          sentSuccessCount: sentCount,
+          sendResults: res.results,
+        });
       }
 
       actions.push({
@@ -130,6 +171,7 @@ async function runDailyBotCheck(req: NextRequest) {
         alreadySent,
         sentCount,
         preview: wish,
+        ...(errors.length > 0 ? { errors } : {}),
       });
     }
   }
@@ -143,12 +185,22 @@ async function runDailyBotCheck(req: NextRequest) {
       const msg = buildMemoryMessage(mem, vn.year, botConfig.memoryTemplates?.[mem.id]);
 
       let sentCount = 0;
+      let errors: string[] = [];
       if (!dryRun && !alreadySent) {
-        sentCount = await sendToZaloGroups(botToken, groups, msg);
+        const res = await sendToZaloGroups(botToken, groups, msg);
+        sentCount = res.okCount;
+        errors = res.results.filter((r) => !r.ok && r.error).map((r) => `${r.group}: ${r.error}`);
         if (sentCount > 0) {
           sentKeys.add(key);
           changedSentLog = true;
         }
+        await appendDailyCronLog({
+          event: sentCount > 0 ? "daily_memory_sent" : "daily_memory_failed",
+          type: "memory",
+          title: `Kỷ niệm: ${mem.title}`,
+          sentSuccessCount: sentCount,
+          sendResults: res.results,
+        });
       }
 
       actions.push({
@@ -158,6 +210,7 @@ async function runDailyBotCheck(req: NextRequest) {
         alreadySent,
         sentCount,
         preview: msg,
+        ...(errors.length > 0 ? { errors } : {}),
       });
     }
   }
@@ -173,12 +226,22 @@ async function runDailyBotCheck(req: NextRequest) {
       );
 
       let sentCount = 0;
+      let errors: string[] = [];
       if (!dryRun && !alreadySent) {
-        sentCount = await sendToZaloGroups(botToken, groups, msg);
+        const res = await sendToZaloGroups(botToken, groups, msg);
+        sentCount = res.okCount;
+        errors = res.results.filter((r) => !r.ok && r.error).map((r) => `${r.group}: ${r.error}`);
         if (sentCount > 0) {
           sentKeys.add(key);
           changedSentLog = true;
         }
+        await appendDailyCronLog({
+          event: sentCount > 0 ? "daily_holiday_sent" : "daily_holiday_failed",
+          type: "holiday",
+          title: `Ngày lễ: ${hol.title}`,
+          sentSuccessCount: sentCount,
+          sendResults: res.results,
+        });
       }
 
       actions.push({
@@ -188,14 +251,24 @@ async function runDailyBotCheck(req: NextRequest) {
         alreadySent,
         sentCount,
         preview: msg,
+        ...(errors.length > 0 ? { errors } : {}),
       });
     }
   }
 
   if (changedSentLog) {
-    // Giữ tối đa 500 khóa gần nhất
     const recent = Array.from(sentKeys).slice(-500);
     await writePrivateJson(DAILY_SENT_LOG_PATH, recent).catch(() => {});
+  }
+
+  // Cron không cần trả chi tiết PII/preview ra response
+  if (!isAdminCaller) {
+    return NextResponse.json({
+      success: true,
+      date: vn.display,
+      totalEventsToday: actions.length,
+      sentTotal: actions.reduce((sum, a) => sum + a.sentCount, 0),
+    });
   }
 
   return NextResponse.json({

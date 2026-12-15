@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdmin } from "@/lib/supabase/requestAuth";
 import { BUCKET_NAME, NO_CACHE_HEADERS } from "@/lib/alumni-server";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const STAGE_QA_PATH = "settings/stage-qa.json";
 
@@ -75,6 +76,13 @@ export async function GET() {
 
 // POST /api/stage-qa - Khách quét QR gửi câu hỏi / lời chúc (KHÔNG cần đăng nhập, hỗ trợ Ẩn danh)
 export async function POST(req: NextRequest) {
+  const rl = checkRateLimit(req, "stage-qa-post", { limit: 8, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: "Bạn gửi quá nhanh, vui lòng đợi vài giây nhé!" },
+      { status: 429, headers: NO_CACHE_HEADERS }
+    );
+  }
   try {
     const body = await req.json();
     const content = String(body?.content || "").trim().slice(0, 500);

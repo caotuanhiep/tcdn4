@@ -1,5 +1,4 @@
-import { NextResponse, after } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { NextRequest, NextResponse, after } from "next/server";
 import { loadZaloBotConfig, saveZaloBotConfig, ZaloGroupConfigItem } from "@/app/api/settings/zalo/route";
 import { getAlumniDatabaseContext } from "@/lib/ai-database-context";
 import {
@@ -13,6 +12,7 @@ import { cleanPhoneDigitsDir, normalizeVietnameseText } from "@/lib/alumni-direc
 import {
   MAJOR_HOLIDAYS,
   STUDENT_MEMORY_MILESTONES,
+  UNCHECKED_BIRTHDAY_PS,
   buildMemoryMessage,
   generateFunCheckinMessage,
   generatePersonalizedBirthdayWish,
@@ -20,6 +20,9 @@ import {
 } from "@/lib/zalo-bot-schedules";
 import { formatPlainTextForZalo } from "@/lib/zalo-format";
 import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
+import { getRequestUser, isAdminUser, requireAdmin } from "@/lib/supabase/requestAuth";
+import { verifyInternalApiSecret } from "@/lib/internal-secret";
+import { checkRateLimit } from "@/lib/rate-limit";
 import fs from "fs";
 import path from "path";
 
@@ -30,27 +33,10 @@ const REGISTRATIONS_NOTIFIED_PATH = "settings/zalo-registrations.json";
 const LOCAL_CHECKINS_PATH = path.join(process.cwd(), "data", "zalo-checkins.json");
 
 async function loadCloudIdList(storagePath: string, localFallbackPath?: string): Promise<string[]> {
-  // 1. Ưu tiên download trực tiếp qua Supabase Storage SDK (tránh CDN cache cũ làm mất định danh vừa ghi)
+  // Đọc từ Private Bucket `alumni-private` (tự động di cư từ bucket public & xóa bản lộ công khai nếu còn)
   try {
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase.storage.from("alumni-media").download(storagePath);
-    if (!error && data) {
-      const parsed = JSON.parse(await data.text());
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
-
-  // 2. Dự phòng qua Public URL
-  try {
-    const supabase = getSupabaseAdmin();
-    const { data: pub } = supabase.storage.from("alumni-media").getPublicUrl(storagePath);
-    if (pub?.publicUrl) {
-      const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
-      if (res.ok) {
-        const parsed = JSON.parse(await res.text());
-        if (Array.isArray(parsed)) return parsed;
-      }
-    }
+    const parsed = await readPrivateJson<string[]>(storagePath);
+    if (Array.isArray(parsed)) return parsed;
   } catch {}
 
   if (localFallbackPath) {
@@ -89,12 +75,7 @@ async function markCloudIdList(
   }
 
   try {
-    const supabase = getSupabaseAdmin();
-    await supabase.storage.from("alumni-media").upload(
-      storagePath,
-      Buffer.from(JSON.stringify(list, null, 2), "utf-8"),
-      { contentType: "application/json; charset=utf-8", upsert: true, cacheControl: "0" }
-    );
+    await writePrivateJson(storagePath, list);
   } catch {}
 }
 
@@ -579,7 +560,7 @@ Quy tắc trả lời:
   return { ok: sendRes.ok, replyText, usedProvider, usedModel };
 }
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const challenge = searchParams.get("challenge") || searchParams.get("hub.challenge");
 
@@ -588,6 +569,19 @@ export async function GET(request: Request) {
       status: 200,
       headers: { "Content-Type": "text/plain" },
     });
+  }
+
+  // Chỉ Admin mới được xem danh sách nhóm, Chat ID, mã verify và nhật ký webhook
+  const adminCheck = await requireAdmin(request);
+  if (!adminCheck.ok) {
+    return NextResponse.json(
+      {
+        status: "ok",
+        service: "TCDN4 Zalo Bot Webhook Endpoint",
+        time: new Date().toISOString(),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   // Kiểm tra trạng thái Bot Token thực tế qua Zalo Platform
@@ -605,26 +599,29 @@ export async function GET(request: Request) {
   const includeLogs = searchParams.get("logs") === "1";
   const recentLogs = includeLogs ? await loadWebhookLogs() : undefined;
 
-  return NextResponse.json({
-    status: "ok",
-    service: "TCDN4 Zalo Bot Webhook Endpoint",
-    time: new Date().toISOString(),
-    botConfigured: Boolean(botToken),
-    botInfo: botInfo?.result || null,
-    connectedGroupsCount: (botConfig.groups || []).filter((g) => Boolean(g.chatId)).length,
-    groups: (botConfig.groups || []).map((g) => ({
-      id: g.id,
-      name: g.name,
-      verifyCode: g.verifyCode,
-      hasChatId: Boolean(g.chatId),
-      chatId: g.chatId || null,
-      status: g.status,
-    })),
-    ...(includeLogs ? { recentLogs } : {}),
-  });
+  return NextResponse.json(
+    {
+      status: "ok",
+      service: "TCDN4 Zalo Bot Webhook Endpoint",
+      time: new Date().toISOString(),
+      botConfigured: Boolean(botToken),
+      botInfo: botInfo?.result || null,
+      connectedGroupsCount: (botConfig.groups || []).filter((g) => Boolean(g.chatId)).length,
+      groups: (botConfig.groups || []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        verifyCode: g.verifyCode,
+        hasChatId: Boolean(g.chatId),
+        chatId: g.chatId || null,
+        status: g.status,
+      })),
+      ...(includeLogs ? { recentLogs } : {}),
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     let payload: any = {};
     try {
@@ -636,6 +633,57 @@ export async function POST(request: Request) {
     // Xác định xem đây là sự kiện Webhook từ Zalo gửi về (không có payload.type nội bộ của website)
     const isWebsiteInternalCall = Boolean(payload?.type);
 
+    // Chống spam & yêu cầu xác thực chặt cho mọi lệnh bắn tin nội bộ từ website
+    if (isWebsiteInternalCall) {
+      const rl = checkRateLimit(request, "zalo-bot-post", { limit: 25, windowMs: 60_000 });
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { success: false, error: "Quá nhiều yêu cầu gửi thông báo, vui lòng chờ ít phút" },
+          { status: 429 }
+        );
+      }
+
+      const type = String(payload.type || "");
+      const isInternalServerCall = verifyInternalApiSecret(request.headers.get("x-internal-secret"));
+      const isDevAdmin =
+        process.env.NODE_ENV === "development" &&
+        request.cookies.get("tcdn4_dev_mode")?.value === "admin";
+      const reqUser = isInternalServerCall ? null : await getRequestUser(request);
+      const callerIsAdmin =
+        isInternalServerCall || isDevAdmin || (await isAdminUser(reqUser, request));
+
+      const adminOnlyTypes = new Set([
+        "broadcast",
+        "birthday",
+        "memory",
+        "holiday",
+        "payment",
+        "sepay_payment_confirmed",
+      ]);
+      const requiresAdmin =
+        adminOnlyTypes.has(type) ||
+        Boolean(payload.isTest || payload.targetChatId || payload.targetGroupId);
+
+      if (requiresAdmin && !callerIsAdmin) {
+        return NextResponse.json(
+          { success: false, error: "Chỉ Admin / Ban liên lạc mới có quyền gửi thông báo này" },
+          { status: reqUser ? 403 : 401 }
+        );
+      }
+
+      if (!requiresAdmin && !reqUser && !callerIsAdmin) {
+        return NextResponse.json(
+          { success: false, error: "Bạn cần đăng nhập để kích hoạt thông báo này" },
+          { status: 401 }
+        );
+      }
+
+      // Thành viên thường không thể giả mạo userId của người khác
+      if (!callerIsAdmin && reqUser) {
+        payload.userId = reqUser.id;
+      }
+    }
+
     // Chỉ ghi log incoming_request sớm cho webhook ngoài từ Zalo (gọi nội bộ từ website sẽ ghi 1 log duy nhất kèm kết quả gửi thực tế để tránh ghi đè song song)
     if (!isWebsiteInternalCall) {
       appendWebhookLog({
@@ -645,7 +693,8 @@ export async function POST(request: Request) {
     }
 
     const botConfig = await loadZaloBotConfig();
-    const botToken = payload.botToken || process.env.ZALO_BOT_TOKEN || botConfig.botToken;
+    // Không bao giờ cho phép client truyền botToken ghi đè từ bên ngoài
+    const botToken = process.env.ZALO_BOT_TOKEN || botConfig.botToken;
     const aiApiKey = botConfig.aiApiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
 
     const incomingText = extractIncomingText(payload);
@@ -1022,10 +1071,14 @@ export async function POST(request: Request) {
 
       if (customWish) {
         const fbUrl = (matchedDirMember?.facebook_url || "").trim();
-        botMessage =
-          fbUrl && !String(customWish).includes(fbUrl)
-            ? `${formatPlainTextForZalo(String(customWish))}\n👉 Gửi lời chúc tới ${name} qua Facebook: ${fbUrl}`
-            : formatPlainTextForZalo(String(customWish));
+        let formattedCustom = formatPlainTextForZalo(String(customWish));
+        if (fbUrl && !formattedCustom.includes(fbUrl)) {
+          formattedCustom = `${formattedCustom}\n👉 Gửi lời chúc tới ${name} qua Facebook: ${fbUrl}`;
+        }
+        if (matchedDirMember && matchedDirMember.is_checked_in === false && !formattedCustom.includes("P/S:")) {
+          formattedCustom = `${formattedCustom}\n\n${UNCHECKED_BIRTHDAY_PS}`;
+        }
+        botMessage = formattedCustom;
       } else {
         const wishRes = await generatePersonalizedBirthdayWish({
           name: matchedDirMember?.full_name || name || "Bạn",
@@ -1241,24 +1294,24 @@ export async function POST(request: Request) {
       }
     }
 
-    // Gửi kèm qua Webhook tùy chỉnh bên ngoài (nếu có và không phải gọi lại chính nó)
+    // Gửi kèm qua Webhook tùy chỉnh đã cấu hình trong Admin (KHÔNG nhận webhookUrl từ payload ngoài, KHÔNG gửi botToken ra ngoài để chống SSRF & lộ token)
     let externalWebhookSent = false;
     let externalWebhookError: string | null = null;
-    const customWebhook = payload.webhookUrl || botConfig.webhookUrl;
+    const customWebhook = (botConfig.webhookUrl || "").trim();
 
-    if (customWebhook && !customWebhook.includes("/api/zalo-bot")) {
+    if (
+      customWebhook &&
+      customWebhook.startsWith("https://") &&
+      !customWebhook.includes("/api/zalo-bot")
+    ) {
       try {
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
-        if (botToken) headers["Authorization"] = `Bearer ${botToken}`;
-
         const res = await fetch(customWebhook, {
           method: "POST",
-          headers,
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type,
             title: summaryTitle,
             message: botMessage,
-            data: payload,
             sentAt: new Date().toISOString(),
           }),
         });

@@ -101,7 +101,7 @@ export default function GuestbookSection() {
       if (!data.deduplicated) {
         // Đẩy lời nhắn mới từ Sổ Lưu Bút sang nhóm Zalo
         try {
-          void fetch("/api/zalo-bot", {
+          void authFetch("/api/zalo-bot", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

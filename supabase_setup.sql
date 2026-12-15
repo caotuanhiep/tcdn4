@@ -65,16 +65,36 @@ DROP POLICY IF EXISTS "Cho phép đọc danh bạ công khai" ON public.profiles
 DROP POLICY IF EXISTS "Cho phép user sửa hồ sơ cá nhân" ON public.profiles;
 DROP POLICY IF EXISTS "Cho phép admin và ban liên lạc quản lý profiles" ON public.profiles;
 
--- Policy 1: Mọi người đều có thể xem danh bạ (API sẽ tự ẩn SĐT với khách chưa đăng nhập)
+-- Policy 1: CHỈ người dùng đã đăng nhập mới được đọc trực tiếp bảng profiles (chặn scraper ẩn danh dùng anon key)
+-- Khách chưa đăng nhập vẫn xem danh bạ công khai đã ẩn SĐT/địa chỉ thông qua API server /api/alumni-data
 CREATE POLICY "Cho phép đọc danh bạ công khai"
 ON public.profiles FOR SELECT
-USING (true);
+USING (auth.role() = 'authenticated' OR public.is_tcdn4_admin());
 
--- Policy 2: User đăng nhập có toàn quyền INSERT / UPDATE hồ sơ của chính mình
+-- Hàm phụ trợ lấy role hiện tại của user (SECURITY DEFINER để tránh đệ quy RLS khi chặn tự nâng quyền)
+CREATE OR REPLACE FUNCTION public.current_user_profile_role()
+RETURNS TEXT
+LANGUAGE SQL
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+  SELECT role FROM public.profiles WHERE id = auth.uid() LIMIT 1;
+$$;
+
+-- Policy 2: User đăng nhập chỉ được tự UPDATE hồ sơ của chính mình VÀ KHÔNG được tự đổi cột role lên admin/committee
 CREATE POLICY "Cho phép user sửa hồ sơ cá nhân"
-ON public.profiles FOR ALL
+ON public.profiles FOR UPDATE
 USING (auth.uid() = id)
-WITH CHECK (auth.uid() = id);
+WITH CHECK (
+  auth.uid() = id
+  AND role IS NOT DISTINCT FROM public.current_user_profile_role()
+);
+
+DROP POLICY IF EXISTS "Cho phép user tạo hồ sơ cá nhân" ON public.profiles;
+CREATE POLICY "Cho phép user tạo hồ sơ cá nhân"
+ON public.profiles FOR INSERT
+WITH CHECK (auth.uid() = id AND COALESCE(role, 'member') = 'member');
 
 -- Policy 3: Super Admin và Ban liên lạc có toàn quyền quản lý mọi hồ sơ
 CREATE POLICY "Cho phép admin và ban liên lạc quản lý profiles"
@@ -186,8 +206,8 @@ WITH CHECK (bucket_id = 'alumni-media' AND auth.role() = 'authenticated');
 
 CREATE POLICY "Cho phép admin quản lý xóa file storage"
 ON storage.objects FOR ALL
-USING (bucket_id = 'alumni-media' AND auth.role() = 'authenticated')
-WITH CHECK (bucket_id = 'alumni-media' AND auth.role() = 'authenticated');
+USING (bucket_id = 'alumni-media' AND public.is_tcdn4_admin())
+WITH CHECK (bucket_id = 'alumni-media' AND public.is_tcdn4_admin());
 
 -- 4. TỰ ĐỘNG GÁN QUYỀN SUPER ADMIN CHO EMAIL CAOTUANHIEP@GMAIL.COM
 UPDATE public.profiles

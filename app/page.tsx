@@ -1,20 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Hero from "@/components/Hero";
-import EventSection from "@/components/EventSection";
-import MigrationMap from "@/components/MigrationMap";
 import AlumniDirectory from "@/components/AlumniDirectory";
-import MemoriesGallery from "@/components/MemoriesGallery";
-import GuestbookSection from "@/components/GuestbookSection";
-import CommitteeSection from "@/components/CommitteeSection";
+
+// Tách nhỏ JS bundle cho các khu vực bên dưới màn hình đầu tiên để trang mở lên tức thì
+const EventSection = dynamic(() => import("@/components/EventSection"), {
+  loading: () => <div className="h-96 bg-slate-50/40" aria-hidden="true" />,
+});
+const MemoriesGallery = dynamic(() => import("@/components/MemoriesGallery"), {
+  loading: () => <div className="h-96 bg-white" aria-hidden="true" />,
+});
+const MigrationMap = dynamic(() => import("@/components/MigrationMap"), {
+  loading: () => <div className="h-80 bg-slate-50/40" aria-hidden="true" />,
+});
+const GuestbookSection = dynamic(() => import("@/components/GuestbookSection"), {
+  loading: () => <div className="h-80 bg-white" aria-hidden="true" />,
+});
+const CommitteeSection = dynamic(() => import("@/components/CommitteeSection"), {
+  loading: () => <div className="h-64 bg-slate-50/40" aria-hidden="true" />,
+});
 
 export default function HomePage() {
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
 
   return (
     <>
-      {/* 1. Hero Section (Tiêu đề cực to, Ảnh banner, thống kê 132 thành viên) */}
+      {/* 1. Hero Section (Ưu tiên LCP tối đa) */}
       <Hero />
 
       {/* 2. Danh bạ Cựu sinh viên (Đặt ngay dưới Hero để tra cứu toàn khóa 132 bạn) */}
@@ -23,23 +36,29 @@ export default function HomePage() {
         onSelectRegion={setSelectedRegion}
       />
 
-      {/* 3. Chương trình 15 năm Gặp mặt */}
-      <EventSection />
+      {/* 3-7. Các khu vực dưới màn hình đầu dùng content-visibility: auto để trình duyệt bỏ qua layout/paint cho đến khi cuộn tới */}
+      <div style={{ contentVisibility: "auto", containIntrinsicSize: "auto 800px" }}>
+        <EventSection />
+      </div>
 
-      {/* 4. Góc kỷ niệm nổi bật (Layout album theo chủ đề & bộ ảnh) */}
-      <MemoriesGallery />
+      <div style={{ contentVisibility: "auto", containIntrinsicSize: "auto 900px" }}>
+        <MemoriesGallery />
+      </div>
 
-      {/* 5. Từ UEH ta đã đi ... (Bản đồ phân bổ cựu sinh viên, điểm vàng Cơ sở B: 279 Nguyễn Tri Phương Q.10) */}
-      <MigrationMap
-        selectedRegion={selectedRegion}
-        onSelectRegion={setSelectedRegion}
-      />
+      <div style={{ contentVisibility: "auto", containIntrinsicSize: "auto 680px" }}>
+        <MigrationMap
+          selectedRegion={selectedRegion}
+          onSelectRegion={setSelectedRegion}
+        />
+      </div>
 
-      {/* 6. Lưu bút TCDN4 (Hiệu ứng thẻ thiệp đêm hội ngộ lung linh) */}
-      <GuestbookSection />
+      <div style={{ contentVisibility: "auto", containIntrinsicSize: "auto 620px" }}>
+        <GuestbookSection />
+      </div>
 
-      {/* 7. Ban Liên Lạc TCDN4 (Đội ngũ phụ trách 15 năm K33) */}
-      <CommitteeSection />
+      <div style={{ contentVisibility: "auto", containIntrinsicSize: "auto 520px" }}>
+        <CommitteeSection />
+      </div>
     </>
   );
 }

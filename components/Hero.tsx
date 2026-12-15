@@ -57,9 +57,12 @@ export default function Hero() {
   const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const loadHeroYearbook = async () => {
+    const loadHeroYearbook = async (bustCache = false) => {
       try {
-        const res = await fetch(`/api/yearbook?t=${Date.now()}`, { cache: "no-store" });
+        const res = await fetch(
+          bustCache ? `/api/yearbook?t=${Date.now()}` : "/api/yearbook",
+          bustCache ? { cache: "no-store" } : undefined
+        );
         if (!res.ok) return;
         const data = await res.json();
         if (data?.success && data.yearbook) {
@@ -84,9 +87,10 @@ export default function Hero() {
         }
       } catch {}
     };
-    void loadHeroYearbook();
-    window.addEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
-    return () => window.removeEventListener(DATA_UPDATED_EVENT, loadHeroYearbook);
+    void loadHeroYearbook(false);
+    const onRefresh = () => void loadHeroYearbook(true);
+    window.addEventListener(DATA_UPDATED_EVENT, onRefresh);
+    return () => window.removeEventListener(DATA_UPDATED_EVENT, onRefresh);
   }, []);
 
   const totalSlides = heroSlides.length;
@@ -191,6 +195,9 @@ export default function Hero() {
           <img
             src="/images/logo-tcdn4-transparent.png"
             alt="Logo TCDN4 K33 UEH"
+            width={128}
+            height={128}
+            decoding="async"
             className="h-24 sm:h-28 md:h-32 w-auto object-contain drop-shadow-md transition-transform hover:scale-105"
           />
         </div>
@@ -354,7 +361,10 @@ export default function Hero() {
                       <img
                         src={slide.url}
                         alt={slide.caption || "Tập thể TCDN4 - Khóa 33 UEH trong ngày hội ngộ 15 năm"}
-                        fetchPriority={idx === 0 ? "high" : "auto"}
+                        width={1200}
+                        height={800}
+                        fetchPriority={idx === 0 ? "high" : "low"}
+                        loading={idx === 0 ? undefined : "lazy"}
                         decoding="async"
                         className="h-full w-full object-cover object-center"
                       />
@@ -369,12 +379,14 @@ export default function Hero() {
                           className="h-full w-full border-0 bg-black"
                         />
                       ) : null
-                    ) : (
+                    ) : isActive ? (
                       <video
                         ref={(el) => {
                           videoRefs.current[slide.id] = el;
                         }}
                         src={slide.url}
+                        width={1200}
+                        height={800}
                         muted={isVideoMuted}
                         playsInline
                         preload="metadata"
@@ -389,7 +401,7 @@ export default function Hero() {
                         }}
                         className="h-full w-full object-cover object-center bg-black"
                       />
-                    )}
+                    ) : null}
                   </div>
                 );
               })}

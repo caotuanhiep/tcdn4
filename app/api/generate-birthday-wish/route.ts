@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { loadZaloBotConfig } from "@/app/api/settings/zalo/route";
 import {
   loadAuthEmailMap,
@@ -8,8 +8,18 @@ import {
 } from "@/lib/alumni-server";
 import { normalizeVietnameseText } from "@/lib/alumni-directory";
 import { generatePersonalizedBirthdayWish } from "@/lib/zalo-bot-schedules";
+import { requireAdmin } from "@/lib/supabase/requestAuth";
+import { checkRateLimit } from "@/lib/rate-limit";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  const auth = await requireAdmin(request);
+  if (!auth.ok) {
+    return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+  }
+  const rl = checkRateLimit(request, "bday-wish", { limit: 25, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json({ success: false, error: "Quá nhiều yêu cầu AI, thử lại sau ít phút" }, { status: 429 });
+  }
   try {
     const { memberId, name, className, date, apiKey, model } = await request.json();
     const [botConfig, master, profiles, authEmailMap] = await Promise.all([

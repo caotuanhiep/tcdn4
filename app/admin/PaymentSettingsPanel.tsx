@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { BANK_STORAGE_KEY, cacheBankInfo, normalizeBankConfig } from "@/lib/bank";
+import { authFetch } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
 
 const POPULAR_BANKS = [
@@ -57,7 +58,7 @@ export default function PaymentSettingsPanel() {
   const loadSepayLogs = async () => {
     setLoadingLogs(true);
     try {
-      const res = await fetch(`/api/sepay-webhook?t=${Date.now()}`, { cache: "no-store" });
+      const res = await authFetch(`/api/sepay-webhook?t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data?.recentLogs)) {
