@@ -523,24 +523,24 @@ export default function Hero() {
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4 mb-4">
           <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
             <div className="text-2xl sm:text-4xl font-black text-ueh">
-              {stats.checkedInCount > 0 ? `${stats.checkedInCount} Bạn` : "0 Bạn"}
+              {`${stats.totalCohortCount || 132} Bạn`}
             </div>
             <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
-              Thành viên đã điểm danh
+              Tổng thành viên 3 lớp
             </div>
-            <div className="text-[10px] text-slate-400">Hồ sơ TC10 • TC11 • TC12</div>
+            <div className="text-[10px] text-slate-400">Sĩ số TC10 • TC11 • TC12</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-ueh" />
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-orange-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
-            <div className="text-2xl sm:text-4xl font-black text-ueh-orange">
-              {stats.attendingCount > 0 ? `${stats.attendingCount} Bạn` : "0 Bạn"}
+          <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
+            <div className="text-2xl sm:text-4xl font-black text-emerald-600">
+              {`${stats.checkedInCount} Bạn`}
             </div>
             <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
-              Hội ngộ 15 năm (12/12)
+              Bạn đã điểm danh
             </div>
-            <div className="text-[10px] text-slate-400">Trở về giảng đường UEH</div>
-            <div className="absolute top-0 right-0 h-1 w-full bg-ueh-orange" />
+            <div className="text-[10px] text-slate-400">Đã kết nối trên Alumni Hub</div>
+            <div className="absolute top-0 right-0 h-1 w-full bg-emerald-500" />
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-rose-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
@@ -548,19 +548,21 @@ export default function Hero() {
               {stats.singleCount > 0 ? `${stats.singleCount} Bạn` : "0 Bạn"}
             </div>
             <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
-              Team Độc Thân Vui Tính
+              Bạn độc thân vui tính
             </div>
             <div className="text-[10px] text-slate-400">Hội độc thân sáng giá TC4</div>
             <div className="absolute top-0 right-0 h-1 w-full bg-rose-500" />
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
-            <div className="text-2xl sm:text-4xl font-black text-emerald-600">15 Năm</div>
-            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
-              2011 – 2026 &amp; Mãi Về Sau
+          <div className="relative overflow-hidden rounded-2xl border border-orange-100 bg-white p-3.5 sm:p-4 text-center shadow-xs transition-transform hover:-translate-y-0.5">
+            <div className="text-2xl sm:text-4xl font-black text-ueh-orange">
+              {`${stats.searchingCount} Bạn`}
             </div>
-            <div className="text-[10px] text-slate-400">Một lần TCDN4, mãi là gia đình</div>
-            <div className="absolute top-0 right-0 h-1 w-full bg-emerald-500" />
+            <div className="text-[11px] sm:text-xs font-bold text-slate-700 mt-1">
+              Đang tìm về TC4
+            </div>
+            <div className="text-[10px] text-slate-400">Chờ bạn cũ check-in kết nối</div>
+            <div className="absolute top-0 right-0 h-1 w-full bg-ueh-orange" />
           </div>
         </div>
       </div>

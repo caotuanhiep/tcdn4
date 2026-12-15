@@ -14,20 +14,24 @@ import { getSupabase } from "@/lib/supabase/client";
 import { authFetch, DATA_UPDATED_EVENT, REALTIME_CHANNEL_NAME } from "@/lib/api";
 import type { Profile } from "@/types/database";
 import type { AlumniStats, RegistrationItem } from "@/lib/alumni-server";
+import type { DirectoryMember } from "@/lib/alumni-directory";
 
 const EMPTY_STATS: AlumniStats = {
+  totalCohortCount: 132,
   checkedInCount: 0,
+  searchingCount: 132,
   attendingCount: 0,
   shirtOnlyCount: 0,
   confirmedCount: 0,
   pendingCount: 0,
   singleCount: 0,
-  classCounts: { all: 0, TC10: 0, TC11: 0, TC12: 0 },
+  classCounts: { all: 132, TC10: 44, TC11: 44, TC12: 44 },
   regionCounts: { all: 0, hcm: 0, hn: 0, other: 0, overseas: 0 },
 };
 
 interface AlumniDataContextValue {
   profiles: Profile[];
+  directory: DirectoryMember[];
   registrations: RegistrationItem[];
   stats: AlumniStats;
   loading: boolean;
@@ -39,6 +43,7 @@ const AlumniDataContext = createContext<AlumniDataContextValue | null>(null);
 
 export function AlumniDataProvider({ children }: { children: ReactNode }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [directory, setDirectory] = useState<DirectoryMember[]>([]);
   const [registrations, setRegistrations] = useState<RegistrationItem[]>([]);
   const [stats, setStats] = useState<AlumniStats>(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
@@ -64,6 +69,7 @@ export function AlumniDataProvider({ children }: { children: ReactNode }) {
         if (!mountedRef.current || !data?.success) return;
 
         setProfiles(Array.isArray(data.profiles) ? data.profiles : []);
+        setDirectory(Array.isArray(data.directory) ? data.directory : []);
         setRegistrations(Array.isArray(data.registrations) ? data.registrations : []);
         if (data.stats) setStats(data.stats);
         const now = Date.now();
@@ -140,13 +146,14 @@ export function AlumniDataProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AlumniDataContextValue>(
     () => ({
       profiles,
+      directory,
       registrations,
       stats,
       loading,
       lastUpdated,
       refresh: fetchAll,
     }),
-    [profiles, registrations, stats, loading, lastUpdated, fetchAll]
+    [profiles, directory, registrations, stats, loading, lastUpdated, fetchAll]
   );
 
   return (

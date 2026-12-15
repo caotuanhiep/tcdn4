@@ -2,8 +2,11 @@ import { BankConfig } from "@/lib/bank";
 import { loadBankConfigServer } from "@/lib/bank-server";
 import {
   BUCKET_NAME,
+  loadAuthEmailMap,
+  loadDirectoryMaster,
   loadMergedRegistrations,
   loadProfilesFromDb,
+  mergeDirectoryWithProfiles,
   type RegistrationItem,
 } from "@/lib/alumni-server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -189,14 +192,17 @@ function normalizeForSearch(str: string) {
 }
 
 export async function getAlumniDatabaseContext(userQuery?: string): Promise<DatabaseSummary> {
-  // 1. Tải song song: Cấu hình Ngân hàng chuẩn từ Cloud, Danh bạ Profiles từ Supabase DB, Ban Liên Lạc, Sổ Lưu Bút & Sổ Chi Tiêu Quỹ
-  const [{ config: bankInfo }, profiles, cloudCommittee, cloudGuestbook, cloudExpenses] = await Promise.all([
+  // 1. Tải song song: Cấu hình Ngân hàng chuẩn từ Cloud, Danh bạ Profiles + Master 132 thành viên, Ban Liên Lạc, Sổ Lưu Bút & Sổ Chi Tiêu Quỹ
+  const [{ config: bankInfo }, profiles, masterDirectory, authEmailMap, cloudCommittee, cloudGuestbook, cloudExpenses] = await Promise.all([
     loadBankConfigServer(),
     loadProfilesFromDb().catch(() => []),
+    loadDirectoryMaster().catch(() => []),
+    loadAuthEmailMap().catch(() => new Map<string, string>()),
     loadPublicStorageJson<CommitteeMember[]>("settings/committee.json").catch(() => null),
     loadPublicStorageJson<GuestbookRecord[]>("settings/guestbook.json").catch(() => null),
     loadPublicStorageJson<ExpenseItem[]>(EXPENSES_STORAGE_PATH).catch(() => null),
   ]);
+  const directory = mergeDirectoryWithProfiles(masterDirectory, profiles, authEmailMap);
   const registrations = await loadMergedRegistrations(undefined, profiles).catch(
     () => [] as RegistrationItem[]
   );
@@ -312,10 +318,10 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
     daysLeft: number;
   }> = [];
 
-  // Map nhanh registration theo id/phone để gắn trạng thái tham dự & chuyển khoản vào từng profile
+  // Map nhanh registration theo id/phone để gắn trạng thái tham dự & chuyển khoản vào từng thành viên
   const findRegForProfile = (m: any): RegistrationItem | undefined => {
     const pPhone = (m.phone || "").replace(/[^0-9]/g, "");
-    const pId = (m.id || "").toLowerCase();
+    const pId = (m.matched_profile_id || m.id || "").toLowerCase();
     return registrations.find((r) => {
       if (pId && r.id && r.id.toLowerCase() === pId) return true;
       const rPhone = (r.phone || "").replace(/[^0-9]/g, "");
@@ -324,7 +330,7 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
     });
   };
 
-  for (const m of profiles) {
+  for (const m of directory) {
     if (!m.full_name) continue;
     const name = m.full_name.trim();
     const cls = m.class_name || "K33";
@@ -361,8 +367,8 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
       reg && reg.registrationType !== "shirt_only" && (reg.guestsCount || 0) > 0
         ? `, +${reg.guestsCount} người thân`
         : "";
-    const resolvedShirt = (m.shirt_size || reg?.shirtSize || "").trim();
-    const resolvedDelivery = (m.delivery_address || reg?.address || "").trim();
+    const resolvedShirt = ((m as any).shirt_size || reg?.shirtSize || "").trim();
+    const resolvedDelivery = ((m as any).delivery_address || m.address || reg?.address || "").trim();
     const statusInfo = reg
       ? reg.registrationType === "attending_free"
         ? `Tham dự 15N - Miễn chi phí họp lớp (0đ - tỉnh xa) ✓${guestTag}`
@@ -383,18 +389,20 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
       ? "Báo vắng mặt"
       : "Chưa đăng ký 15N";
 
-    // Gộp ĐẦY ĐỦ mọi trường thông tin thành viên đã cập nhật để AI trả lời chính xác bất kỳ câu hỏi nào
     const memberFields: string[] = [];
     if (roleTag) memberFields.push(`Vai trò: ${roleTag}`);
+    if (m.career_field) memberFields.push(`Ngành: ${m.career_field}`);
     if (jobInfo) memberFields.push(`Công việc: ${jobInfo}`);
     if (parsedBday) memberFields.push(`SN: ${parsedBday.display}`);
     if (fullLocation) memberFields.push(`Nơi ở: ${fullLocation}`);
+    if (m.hometown?.trim()) memberFields.push(`Quê: ${m.hometown.trim()}`);
     if (m.phone?.trim()) memberFields.push(`SĐT: ${m.phone.trim()}`);
     if (maritalInfo) memberFields.push(`Gia đình: ${maritalInfo}`);
-    memberFields.push(`Sự kiện 15N: ${statusInfo}`);
+    memberFields.push(`Trạng thái: ${statusInfo}`);
     if (resolvedShirt) memberFields.push(`Size áo: ${resolvedShirt}`);
     if (resolvedDelivery) memberFields.push(`Nhận áo: ${resolvedDelivery}`);
     if (m.bio?.trim()) memberFields.push(`Bio: "${m.bio.trim()}"`);
+    if (m.admin_note?.trim()) memberFields.push(`Note BLL: ${m.admin_note.trim()}`);
 
     allMembersList.push(`• ${name} [${cls}] — ${memberFields.join(" | ")}`);
 
@@ -425,8 +433,8 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
       hnMembers.push(`${name} (${cls}${loc})`);
     } else if (regRegion === "overseas" || regRegion.includes("ngoại") || regRegion.includes("nước ngoài")) {
       overseasMembers.push(`${name} (${cls}${loc})`);
-    } else if (m.location_region) {
-      otherMembers.push(`${name} (${cls}${loc || ` - ${m.location_region}`})`);
+    } else if (regRegion === "other" || regRegion === "dn") {
+      otherMembers.push(`${name} (${cls}${loc || " - Tỉnh khác"})`);
     }
 
     if (parsedBday) {
@@ -488,13 +496,13 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
 
     const seenIds = new Set<string>();
 
-    for (const m of profiles) {
+    for (const m of directory) {
       if (!m.full_name) continue;
-      const nameNorm = normalizeForSearch(m.full_name);
+      const nameNorm = normalizeForSearch(`${m.full_name} ${m.official_name}`);
       const nameWords = nameNorm.split(" ").filter((w) => w.length >= 2);
       const clsNorm = normalizeForSearch(m.class_name || "");
       const extraNorm = normalizeForSearch(
-        `${m.company || ""} ${m.job_title || ""} ${m.specific_location || ""} ${m.delivery_address || ""} ${m.bio || ""} ${m.phone || ""} ${m.shirt_size || ""}`
+        `${m.company || ""} ${m.job_title || ""} ${m.career_field || ""} ${m.specific_location || ""} ${m.hometown || ""} ${m.address || ""} ${m.bio || ""} ${m.admin_note || ""} ${m.phone || ""}`
       );
 
       const exactNameHit = nameNorm.length >= 3 && qNorm.includes(nameNorm);
@@ -516,17 +524,17 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
             ? "Hà Nội"
             : m.location_region === "overseas"
             ? "Nước ngoài"
-            : m.location_region === "other" || m.location_region === "dn"
+            : m.location_region === "other"
             ? "Tỉnh khác"
-            : m.location_region || "";
+            : "Chưa rõ";
         const locDetail = [m.specific_location, regionLabel].filter(Boolean).join(", ");
         const regGuestInfo =
           reg && reg.registrationType !== "shirt_only" && (reg.guestsCount || 0) > 0
             ? `, đi cùng +${reg.guestsCount} người thân`
             : "";
         const parsedMemberBday = parseBirthday(m.birthday);
-        const resolvedShirtSize = (m.shirt_size || reg?.shirtSize || "").trim();
-        const resolvedDeliveryAddr = (m.delivery_address || reg?.address || "").trim();
+        const resolvedShirtSize = ((m as any).shirt_size || reg?.shirtSize || "").trim();
+        const resolvedDeliveryAddr = ((m as any).delivery_address || m.address || reg?.address || "").trim();
         const regStatus = reg
           ? reg.registrationType === "attending_free"
             ? `Đã xác nhận tham gia 15 năm - Miễn chi phí họp lớp (0đ - tỉnh xa) ✓${regGuestInfo ? ` (${regGuestInfo.slice(2)})` : ""}`
@@ -557,15 +565,18 @@ export async function getAlumniDatabaseContext(userQuery?: string): Promise<Data
 
         matchedMembers.push(
           `• ${m.full_name} (${m.class_name || "K33"}${m.role === "admin" ? " - Admin" : m.role === "committee" ? " - BLL" : ""}): ${
-            [m.job_title?.trim(), m.company?.trim()].filter(Boolean).join(" tại ") || "Cựu SV"
-          }${parsedMemberBday ? ` | Sinh nhật: ${parsedMemberBday.display}` : ""}${
+            [m.job_title?.trim(), m.company?.trim()].filter(Boolean).join(" tại ") || m.career_field || "Cựu SV"
+          }${m.career_field ? ` [${m.career_field}]` : ""}${parsedMemberBday ? ` | Sinh nhật: ${parsedMemberBday.display}` : ""}${
             locDetail ? ` | Khu vực: ${locDetail}` : ""
           }${maritalLabel ? ` | Gia đình: ${maritalLabel}` : ""}${
             m.phone ? ` | SĐT: ${m.phone}` : ""
           }${resolvedShirtSize ? ` | Size áo: ${resolvedShirtSize}` : ""}${
-            resolvedDeliveryAddr ? ` | Địa chỉ nhận áo: ${resolvedDeliveryAddr}` : ""
-          }${m.bio?.trim() ? ` | Chia sẻ: "${m.bio.trim()}"` : ""} | ${regStatus}`
+            resolvedDeliveryAddr ? ` | Địa chỉ: ${resolvedDeliveryAddr}` : ""
+          }${m.bio?.trim() ? ` | Chia sẻ: "${m.bio.trim()}"` : ""}${
+            m.admin_note?.trim() ? ` | Note BLL: ${m.admin_note.trim()}` : ""
+          } | ${regStatus}`
         );
+        if (m.matched_profile_id) seenIds.add(m.matched_profile_id);
         if (m.id) seenIds.add(m.id);
       }
     }

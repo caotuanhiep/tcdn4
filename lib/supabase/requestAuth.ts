@@ -73,7 +73,7 @@ export async function getRequestUser(req: NextRequest): Promise<User | null> {
 export async function isAdminUser(user: User | null, req: NextRequest): Promise<boolean> {
   if (!user) return false;
   const email = (user.email || "").toLowerCase();
-  if (email === SUPER_ADMIN_EMAIL || email.includes("admin")) return true;
+  if (email === SUPER_ADMIN_EMAIL) return true;
 
   try {
     const client = getServerSupabase(req);

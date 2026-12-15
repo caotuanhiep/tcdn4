@@ -30,7 +30,7 @@ interface AuthContextValue {
   closeProfile: () => void;
   openDrinkModal: () => void;
   signOut: () => Promise<void>;
-  updateProfile: (updates: Partial<Profile>) => Promise<boolean>;
+  updateProfile: (updates: Partial<Profile> & { claimed_directory_id?: string }) => Promise<boolean>;
   reloadProfile: () => Promise<Profile | null>;
 }
 
@@ -358,7 +358,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * Nếu DB trả lỗi -> ném lỗi thật để UI báo rõ cho người dùng, KHÔNG lưu giả vào localStorage.
    */
   const updateProfile = useCallback(
-    async (updates: Partial<Profile>): Promise<boolean> => {
+    async (updates: Partial<Profile> & { claimed_directory_id?: string }): Promise<boolean> => {
       if (!user) {
         throw new Error("Bạn cần đăng nhập trước khi lưu hồ sơ.");
       }
@@ -403,7 +403,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile?.role === "admin" ||
         profile?.role === "committee" ||
         (user?.email || "").toLowerCase() === SUPER_ADMIN_EMAIL ||
-        (user?.email || "").toLowerCase().includes("admin") ||
         false,
       openLogin,
       openProfile,

@@ -14,22 +14,22 @@ export default function HomePage() {
 
   return (
     <>
-      {/* 1. Hero Section (Tiêu đề cực to, Ảnh banner, thống kê điểm danh/độc thân) */}
+      {/* 1. Hero Section (Tiêu đề cực to, Ảnh banner, thống kê 132 thành viên) */}
       <Hero />
 
-      {/* 2. Chương trình 15 năm Gặp mặt */}
-      <EventSection />
-
-      {/* 3. Góc kỷ niệm nổi bật (Layout album theo chủ đề & bộ ảnh) */}
-      <MemoriesGallery />
-
-      {/* 5. Danh bạ Cựu sinh viên (Filter khu vực 1 hàng trượt ngang mượt mà, 2 cột Mobile) */}
+      {/* 2. Danh bạ Cựu sinh viên (Đặt ngay dưới Hero để tra cứu toàn khóa 132 bạn) */}
       <AlumniDirectory
         selectedRegion={selectedRegion}
         onSelectRegion={setSelectedRegion}
       />
 
-      {/* 6. Từ UEH ta đã đi ... (Bản đồ phân bổ cựu sinh viên, điểm vàng Cơ sở B: 279 Nguyễn Tri Phương Q.10) */}
+      {/* 3. Chương trình 15 năm Gặp mặt */}
+      <EventSection />
+
+      {/* 4. Góc kỷ niệm nổi bật (Layout album theo chủ đề & bộ ảnh) */}
+      <MemoriesGallery />
+
+      {/* 5. Từ UEH ta đã đi ... (Bản đồ phân bổ cựu sinh viên, điểm vàng Cơ sở B: 279 Nguyễn Tri Phương Q.10) */}
       <MigrationMap
         selectedRegion={selectedRegion}
         onSelectRegion={setSelectedRegion}

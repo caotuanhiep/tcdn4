@@ -1,9 +1,21 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import fs from "fs";
+import path from "path";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Profile } from "@/types/database";
+import {
+  type DirectoryMember,
+  type MasterDirectoryEntry,
+  cleanPhoneDigitsDir,
+  normalizeCareerField,
+  normalizeDirectoryRegion,
+  normalizeVietnameseText,
+} from "@/lib/alumni-directory";
 
 export const BUCKET_NAME = "alumni-media";
 export const REGISTRATIONS_MANIFEST_PATH = "registrations/registrations-manifest.json";
+export const DIRECTORY_MASTER_PATH = "directory/alumni-master.json";
+const LOCAL_DIRECTORY_MASTER_PATH = path.join(process.cwd(), "data", "alumni-master.json");
 
 export const VALID_PROFILE_COLUMNS = [
   "id",
@@ -80,7 +92,9 @@ export function getRegistrationShirtCount(reg?: Pick<RegistrationItem, "extraShi
 }
 
 export interface AlumniStats {
+  totalCohortCount: number;
   checkedInCount: number;
+  searchingCount: number;
   attendingCount: number;
   shirtOnlyCount: number;
   confirmedCount: number;
@@ -608,29 +622,265 @@ export async function removeZaloCheckinRecords(
   }
 }
 
+export async function loadDirectoryMaster(client?: SupabaseClient): Promise<MasterDirectoryEntry[]> {
+  const supabase = client || getSupabaseAdmin();
+
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET_NAME).download(DIRECTORY_MASTER_PATH);
+    if (!error && data) {
+      const parsed = JSON.parse(await data.text());
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed as MasterDirectoryEntry[];
+    }
+  } catch {}
+
+  try {
+    const { data: pub } = supabase.storage.from(BUCKET_NAME).getPublicUrl(DIRECTORY_MASTER_PATH);
+    if (pub?.publicUrl) {
+      const res = await fetch(`${pub.publicUrl}?t=${Date.now()}`, { cache: "no-store" });
+      if (res.ok) {
+        const parsed = JSON.parse(await res.text());
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed as MasterDirectoryEntry[];
+      }
+    }
+  } catch {}
+
+  try {
+    if (fs.existsSync(LOCAL_DIRECTORY_MASTER_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(LOCAL_DIRECTORY_MASTER_PATH, "utf-8"));
+      if (Array.isArray(parsed)) return parsed as MasterDirectoryEntry[];
+    }
+  } catch {}
+
+  return [];
+}
+
+export async function saveDirectoryMaster(
+  entries: MasterDirectoryEntry[],
+  client?: SupabaseClient
+): Promise<{ ok: boolean; error?: string }> {
+  const json = JSON.stringify(entries, null, 2);
+  let cloudOk = false;
+  let cloudErr: string | undefined;
+
+  try {
+    const supabase = client || getSupabaseAdmin();
+    const { error } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload(DIRECTORY_MASTER_PATH, Buffer.from(json, "utf-8"), {
+        contentType: "application/json; charset=utf-8",
+        upsert: true,
+        cacheControl: "0",
+      });
+    if (error) {
+      cloudErr = error.message;
+    } else {
+      cloudOk = true;
+    }
+  } catch (err: any) {
+    cloudErr = err?.message || String(err);
+  }
+
+  let localOk = false;
+  try {
+    const dir = path.dirname(LOCAL_DIRECTORY_MASTER_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(LOCAL_DIRECTORY_MASTER_PATH, json, "utf-8");
+    localOk = true;
+  } catch {}
+
+  return cloudOk || localOk ? { ok: true } : { ok: false, error: cloudErr || "Lỗi lưu danh bạ" };
+}
+
+export async function loadAuthEmailMap(client?: SupabaseClient): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return map;
+  try {
+    const supabase = client || getSupabaseAdmin();
+    const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (!error && data?.users) {
+      for (const u of data.users) {
+        if (u.id && u.email) map.set(u.id, u.email.toLowerCase());
+      }
+    }
+  } catch {}
+  return map;
+}
+
+export function mergeDirectoryWithProfiles(
+  master: MasterDirectoryEntry[],
+  profiles: Profile[],
+  authEmailMap?: Map<string, string>
+): DirectoryMember[] {
+  const matchedProfileIds = new Set<string>();
+  const profileById = new Map(profiles.map((p) => [p.id, p]));
+
+  const findMatchingProfile = (entry: MasterDirectoryEntry): Profile | null => {
+    if (entry.matched_profile_id) {
+      const direct = profileById.get(entry.matched_profile_id);
+      if (direct && !matchedProfileIds.has(direct.id)) return direct;
+    }
+    const entryEmail = (entry.email || "").trim().toLowerCase();
+    if (entryEmail && authEmailMap) {
+      for (const p of profiles) {
+        if (matchedProfileIds.has(p.id)) continue;
+        if ((authEmailMap.get(p.id) || "") === entryEmail) return p;
+      }
+    }
+    const entryPhone = cleanPhoneDigitsDir(entry.phone);
+    if (entryPhone.length >= 9) {
+      for (const p of profiles) {
+        if (matchedProfileIds.has(p.id)) continue;
+        if (cleanPhoneDigitsDir(p.phone) === entryPhone) return p;
+      }
+    }
+    const targetNames = [
+      normalizeVietnameseText(entry.official_name),
+      normalizeVietnameseText(entry.full_name),
+    ].filter(Boolean);
+    for (const p of profiles) {
+      if (matchedProfileIds.has(p.id)) continue;
+      const pName = normalizeVietnameseText(p.full_name);
+      if (pName && targetNames.includes(pName)) return p;
+    }
+    return null;
+  };
+
+  const merged: DirectoryMember[] = master.map((m) => {
+    const p = findMatchingProfile(m);
+    if (p) matchedProfileIds.add(p.id);
+
+    const isCheckedIn = Boolean(p);
+    const jobTitle = (p?.job_title || "").trim() || (m.job_title || "").trim() || null;
+    const company = (p?.company || "").trim() || (m.company || "").trim() || null;
+    const careerField =
+      (m.career_field || "").trim() || normalizeCareerField(null, jobTitle, company);
+    const locationRegion = p
+      ? normalizeDirectoryRegion(p.location_region, p.specific_location, true)
+      : normalizeDirectoryRegion(m.location_region, m.specific_location, false);
+    const specificLocation =
+      (p?.specific_location || "").trim() || (m.specific_location || "").trim() || null;
+    const phone = (p?.phone || "").trim() || (m.phone || "").trim() || null;
+    const email =
+      (p && authEmailMap?.get(p.id)) || (m.email || "").trim().toLowerCase() || null;
+    const birthday = (p?.birthday || "").trim() || (m.birthday || "").trim() || null;
+    const resolvedClass: "TC10" | "TC11" | "TC12" =
+      p?.class_name && p.class_name !== "TC10" && ["TC10", "TC11", "TC12"].includes(p.class_name)
+        ? (p.class_name as "TC10" | "TC11" | "TC12")
+        : m.class_name;
+
+    return {
+      ...m,
+      full_name: (p?.full_name || "").trim() || m.full_name || m.official_name,
+      class_name: resolvedClass,
+      matched_profile_id: p ? p.id : m.matched_profile_id || null,
+      birthday,
+      phone,
+      email,
+      career_field: careerField,
+      job_title: jobTitle,
+      company,
+      location_region: locationRegion,
+      specific_location: specificLocation,
+      address: (p?.delivery_address || "").trim() || (m.address || "").trim() || null,
+      marital_status: p?.marital_status || m.marital_status || null,
+      children_count:
+        typeof p?.children_count === "number" ? p.children_count : m.children_count ?? null,
+      bio: (p?.bio || "").trim() || (m.bio || "").trim() || null,
+      avatar_url: p?.avatar_url || m.avatar_url || null,
+      attendance_status: p?.attendance_status ?? m.attendance_status ?? null,
+      role: p?.role || m.role || "member",
+      updated_at: p?.updated_at || m.updated_at || null,
+      is_checked_in: isCheckedIn,
+      has_phone: Boolean(phone && phone.trim().length > 0),
+      is_verified: isCheckedIn,
+    };
+  });
+
+  // Giữ thêm nếu có hồ sơ mới trong DB chưa nằm trong 132 thẻ gốc
+  for (const p of profiles) {
+    if (matchedProfileIds.has(p.id)) continue;
+    const cls = ["TC10", "TC11", "TC12"].includes((p.class_name || "").toUpperCase())
+      ? ((p.class_name || "TC10").toUpperCase() as "TC10" | "TC11" | "TC12")
+      : "TC10";
+    const phone = (p.phone || "").trim() || null;
+    merged.push({
+      id: p.id,
+      stt: merged.length + 1,
+      official_name: (p.full_name || "Thành viên K33").trim(),
+      full_name: (p.full_name || "Thành viên K33").trim(),
+      class_name: cls,
+      matched_profile_id: p.id,
+      birthday: p.birthday || null,
+      phone,
+      email: authEmailMap?.get(p.id) || null,
+      facebook_url: null,
+      nickname: null,
+      hometown: null,
+      career_field: normalizeCareerField(null, p.job_title, p.company),
+      job_title: (p.job_title || "").trim() || null,
+      company: (p.company || "").trim() || null,
+      education: null,
+      location_region: normalizeDirectoryRegion(p.location_region, p.specific_location, true),
+      specific_location: (p.specific_location || "").trim() || null,
+      address: (p.delivery_address || "").trim() || null,
+      marital_status: p.marital_status || null,
+      children_count: typeof p.children_count === "number" ? p.children_count : null,
+      bio: (p.bio || "").trim() || null,
+      admin_note: null,
+      ai_summary: null,
+      avatar_url: p.avatar_url || null,
+      attendance_status: p.attendance_status ?? null,
+      role: p.role || "member",
+      updated_at: p.updated_at || null,
+      is_checked_in: true,
+      has_phone: Boolean(phone),
+      is_verified: true,
+    });
+  }
+
+  return merged;
+}
+
 /**
- * Tính toán toàn bộ các chỉ số thống kê chuẩn từ dữ liệu gốc DB.
+ * Tính toán toàn bộ các chỉ số thống kê chuẩn từ dữ liệu gốc DB & danh bạ 132 thành viên.
  * Dùng chung cho Hero, EventSection, AlumniDirectory, MigrationMap.
  */
 export function computeAlumniStats(
   profiles: Profile[],
-  registrations: RegistrationItem[]
+  registrations: RegistrationItem[],
+  directory?: DirectoryMember[]
 ): AlumniStats {
-  const classCounts = { all: profiles.length, TC10: 0, TC11: 0, TC12: 0 };
+  const sourceList = directory && directory.length > 0 ? directory : null;
+  const classCounts = { all: sourceList ? sourceList.length : profiles.length, TC10: 0, TC11: 0, TC12: 0 };
   const regionCounts = { all: profiles.length, hcm: 0, hn: 0, other: 0, overseas: 0 };
   let singleCount = 0;
 
-  for (const p of profiles) {
-    const cls = (p.class_name || "TC10").toUpperCase();
-    if (cls === "TC10") classCounts.TC10++;
-    else if (cls === "TC11") classCounts.TC11++;
-    else if (cls === "TC12") classCounts.TC12++;
+  if (sourceList) {
+    for (const d of sourceList) {
+      if (d.class_name === "TC10") classCounts.TC10++;
+      else if (d.class_name === "TC11") classCounts.TC11++;
+      else if (d.class_name === "TC12") classCounts.TC12++;
 
-    const region = normalizeRegion(p.location_region, p.specific_location);
-    regionCounts[region]++;
+      if (d.location_region === "hcm") regionCounts.hcm++;
+      else if (d.location_region === "hn") regionCounts.hn++;
+      else if (d.location_region === "other") regionCounts.other++;
+      else if (d.location_region === "overseas") regionCounts.overseas++;
 
-    if (p.marital_status === "single") {
-      singleCount++;
+      if (d.marital_status === "single") singleCount++;
+    }
+  } else {
+    for (const p of profiles) {
+      const cls = (p.class_name || "TC10").toUpperCase();
+      if (cls === "TC10") classCounts.TC10++;
+      else if (cls === "TC11") classCounts.TC11++;
+      else if (cls === "TC12") classCounts.TC12++;
+
+      const region = normalizeRegion(p.location_region, p.specific_location);
+      regionCounts[region]++;
+
+      if (p.marital_status === "single") {
+        singleCount++;
+      }
     }
   }
 
@@ -639,8 +889,16 @@ export function computeAlumniStats(
   const shirtOnlyCount = registrations.filter((r) => r.registrationType === "shirt_only").length;
   const attendingCount = registrations.length - shirtOnlyCount;
 
+  const totalCohortCount = sourceList ? sourceList.length : Math.max(132, profiles.length);
+  const checkedInCount = sourceList
+    ? sourceList.filter((d) => d.is_checked_in).length
+    : profiles.length;
+  const searchingCount = Math.max(0, totalCohortCount - checkedInCount);
+
   return {
-    checkedInCount: profiles.length,
+    totalCohortCount,
+    checkedInCount,
+    searchingCount,
     attendingCount,
     shirtOnlyCount,
     confirmedCount,

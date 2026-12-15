@@ -8,9 +8,12 @@ import {
 import {
   NO_CACHE_HEADERS,
   VALID_PROFILE_COLUMNS,
+  loadDirectoryMaster,
   loadProfilesFromDb,
+  saveDirectoryMaster,
   syncProfileToRegistrations,
 } from "@/lib/alumni-server";
+import { normalizeDirectoryRegion } from "@/lib/alumni-directory";
 
 // GET /api/profile?id=... hoặc /api/profile?all=true
 export async function GET(req: NextRequest) {
@@ -179,6 +182,69 @@ export async function POST(req: NextRequest) {
       });
     } catch (syncErr) {
       console.warn("[POST /api/profile] syncProfileToRegistrations warning:", syncErr);
+    }
+
+    // Khớp & đồng bộ hồ sơ vừa lưu vào đúng thẻ trong danh bạ 132 thành viên (alumni-master.json)
+    const claimedDirectoryId =
+      typeof body?.claimed_directory_id === "string" ? body.claimed_directory_id.trim() : "";
+    try {
+      const master = await loadDirectoryMaster(supabase);
+      if (master.length > 0) {
+        let idx = master.findIndex((m) => m.matched_profile_id === targetId);
+        if (idx < 0 && claimedDirectoryId) {
+          const candIdx = master.findIndex((m) => m.id === claimedDirectoryId);
+          if (
+            candIdx >= 0 &&
+            (!master[candIdx].matched_profile_id || master[candIdx].matched_profile_id === targetId)
+          ) {
+            idx = candIdx;
+          }
+        }
+        if (idx < 0 && requestUser?.email) {
+          const uEmail = requestUser.email.toLowerCase();
+          const emailIdx = master.findIndex(
+            (m) => !m.matched_profile_id && (m.email || "").toLowerCase() === uEmail
+          );
+          if (emailIdx >= 0) idx = emailIdx;
+        }
+
+        if (idx >= 0) {
+          const cur = master[idx];
+          master[idx] = {
+            ...cur,
+            matched_profile_id: targetId,
+            full_name: (savedProfile.full_name || "").trim() || cur.full_name,
+            class_name: (["TC10", "TC11", "TC12"].includes(savedProfile.class_name)
+              ? savedProfile.class_name
+              : cur.class_name) as "TC10" | "TC11" | "TC12",
+            phone: (savedProfile.phone || "").trim() || cur.phone || null,
+            email: cur.email || (requestUser?.email ? requestUser.email.toLowerCase() : null),
+            birthday: savedProfile.birthday || cur.birthday || null,
+            job_title: (savedProfile.job_title || "").trim() || cur.job_title || null,
+            company: (savedProfile.company || "").trim() || cur.company || null,
+            location_region: normalizeDirectoryRegion(
+              savedProfile.location_region,
+              savedProfile.specific_location,
+              true
+            ),
+            specific_location:
+              (savedProfile.specific_location || "").trim() || cur.specific_location || null,
+            address: (savedProfile.delivery_address || "").trim() || cur.address || null,
+            marital_status: savedProfile.marital_status || cur.marital_status || null,
+            children_count:
+              typeof savedProfile.children_count === "number"
+                ? savedProfile.children_count
+                : cur.children_count ?? null,
+            bio: (savedProfile.bio || "").trim() || cur.bio || null,
+            avatar_url: savedProfile.avatar_url || cur.avatar_url || null,
+            attendance_status: savedProfile.attendance_status ?? cur.attendance_status ?? null,
+            updated_at: savedProfile.updated_at || new Date().toISOString(),
+          };
+          await saveDirectoryMaster(master, supabase);
+        }
+      }
+    } catch (dirErr) {
+      console.warn("[POST /api/profile] directory claim sync warning:", dirErr);
     }
 
     return NextResponse.json(

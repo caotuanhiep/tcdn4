@@ -22,6 +22,7 @@ import {
   Plus,
   Save,
   Coffee,
+  Search,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useAlumniData } from "@/components/AlumniDataProvider";
@@ -31,6 +32,11 @@ import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { DEFAULT_BANK_INFO, getBankInfo, fetchBankInfo, BankConfig } from "@/lib/bank";
 import { getAvatarInitials } from "@/lib/avatar";
 import { formatDrinkDisplay } from "@/lib/cafe-life-menu";
+import {
+  type DirectoryMember,
+  formatDirectoryBirthday,
+  normalizeVietnameseText,
+} from "@/lib/alumni-directory";
 import DrinkOrderModal from "@/components/DrinkOrderModal";
 
 const DEFAULT_AVATARS = [
@@ -95,7 +101,7 @@ export default function ProfileModal({
   initialTab?: "info" | "attendance";
 }) {
   const { user, profile, updateProfile } = useAuth();
-  const { registrations, refresh: refreshAlumniData } = useAlumniData();
+  const { directory, registrations, refresh: refreshAlumniData } = useAlumniData();
   const toast = useToast();
 
   const [bankInfo, setBankInfo] = useState<BankConfig>(DEFAULT_BANK_INFO);
@@ -191,6 +197,89 @@ export default function ProfileModal({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  // Ghép thẻ 132 thành viên cho người dùng mới check-in (tên ngắn gọn / SĐT khác / email khác)
+  const alreadyClaimedCard = useMemo(
+    () => (user?.id ? directory.find((d) => d.matched_profile_id === user.id) || null : null),
+    [directory, user?.id]
+  );
+  const unclaimedCards = useMemo(
+    () => directory.filter((d) => !d.is_checked_in),
+    [directory]
+  );
+  const [claimedDirectoryId, setClaimedDirectoryId] = useState<string | null>(null);
+  const [claimSearch, setClaimSearch] = useState("");
+  const [claimClassFilter, setClaimClassFilter] = useState<"all" | "TC10" | "TC11" | "TC12">("all");
+  const [skipClaimPicker, setSkipClaimPicker] = useState(false);
+
+  const selectedClaimCard = useMemo(
+    () => (claimedDirectoryId ? directory.find((d) => d.id === claimedDirectoryId) || null : null),
+    [directory, claimedDirectoryId]
+  );
+
+  // Gợi ý thông minh các thẻ chưa check-in khớp với tên / email Google đang đăng nhập
+  const suggestedClaimCards = useMemo(() => {
+    if (alreadyClaimedCard || unclaimedCards.length === 0) return [];
+    const googleName = normalizeVietnameseText(
+      (user?.user_metadata?.full_name || user?.user_metadata?.name || fullName || "") as string
+    );
+    const googleTokens = googleName.split(" ").filter((t) => t.length >= 2);
+    const googleEmail = (user?.email || "").trim().toLowerCase();
+
+    const scored = unclaimedCards
+      .map((card) => {
+        let score = 0;
+        if (googleEmail && (card.email || "").toLowerCase() === googleEmail) score += 100;
+        const cardName = normalizeVietnameseText(`${card.official_name} ${card.full_name}`);
+        const cardTokens = cardName.split(" ").filter(Boolean);
+        if (googleName && cardName === googleName) score += 80;
+        for (const t of googleTokens) {
+          if (cardTokens.includes(t)) score += 15;
+        }
+        return { card, score };
+      })
+      .filter((x) => x.score >= 15)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((x) => x.card);
+
+    return scored;
+  }, [alreadyClaimedCard, unclaimedCards, user?.user_metadata, user?.email, fullName]);
+
+  const filteredClaimCards = useMemo(() => {
+    const q = normalizeVietnameseText(claimSearch);
+    return unclaimedCards
+      .filter((card) => {
+        if (claimClassFilter !== "all" && card.class_name !== claimClassFilter) return false;
+        if (!q) return false; // Khi chưa gõ tìm kiếm chỉ hiện gợi ý hoặc khi chọn lớp cụ thể
+        const hay = normalizeVietnameseText(
+          `${card.official_name} ${card.full_name} ${card.nickname || ""} ${card.hometown || ""}`
+        );
+        return hay.includes(q);
+      })
+      .slice(0, 12);
+  }, [unclaimedCards, claimSearch, claimClassFilter]);
+
+  const classFilteredUnclaimed = useMemo(() => {
+    if (claimClassFilter === "all" || claimSearch.trim()) return [];
+    return unclaimedCards.filter((card) => card.class_name === claimClassFilter).slice(0, 12);
+  }, [unclaimedCards, claimClassFilter, claimSearch]);
+
+  const handleSelectClaimCard = (card: DirectoryMember) => {
+    setClaimedDirectoryId(card.id);
+    setFullName(card.official_name || card.full_name);
+    setClassName(card.class_name);
+    if (card.birthday) setBirthday(card.birthday);
+    if (!jobTitle.trim() && card.job_title) setJobTitle(card.job_title);
+    if (!company.trim() && card.company) setCompany(card.company);
+    if (card.location_region && card.location_region !== "unknown") {
+      setLocation(card.location_region);
+    }
+    if (!specificLocation.trim() && card.specific_location) setSpecificLocation(card.specific_location);
+    if (!phone.trim() && card.phone) setPhone(card.phone);
+    if (!deliveryAddress.trim() && card.address) setDeliveryAddress(card.address);
+    toast.success(`Đã chọn thẻ ${card.official_name} (${card.class_name}). Vui lòng kiểm tra và bấm Lưu!`);
+  };
 
   // Theo dõi lần thanh toán chuyển từ pending -> confirmed khi đang mở QR
   const prevRegStatusRef = useRef<string | undefined>(myRegistration?.status);
@@ -344,6 +433,7 @@ export default function ProfileModal({
     bio: bio.trim(),
     marital_status: maritalStatus,
     children_count: Number(childrenCount),
+    ...(claimedDirectoryId ? { claimed_directory_id: claimedDirectoryId } : {}),
   });
 
   // 1. Lưu thông tin cá nhân (Tab 1) -> ghi đè thẳng DB gốc & đóng modal
@@ -668,6 +758,146 @@ export default function ProfileModal({
         {/* TAB 1: THÔNG TIN CÁ NHÂN */}
         {activeTab === "info" && (
           <div className="space-y-3 animate-in fade-in duration-150">
+            {/* BƯỚC KHỚP THẺ SINH VIÊN (Chỉ hiện khi bạn chưa khớp vào thẻ nào trong 132 bạn) */}
+            {!alreadyClaimedCard && unclaimedCards.length > 0 && !skipClaimPicker && (
+              <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 via-white to-sky-50/60 p-3 sm:p-3.5 shadow-2xs space-y-2.5">
+                {selectedClaimCard ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700">
+                        <CheckCircle2 size={14} className="shrink-0" />
+                        <span className="truncate">
+                          Đã khớp thẻ: {selectedClaimCard.official_name} ({selectedClaimCard.class_name})
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Kiểm tra lại SĐT, công việc, địa chỉ bên dưới rồi bấm &ldquo;Lưu thông tin&rdquo; để hoàn tất điểm danh.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setClaimedDirectoryId(null)}
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-ueh hover:text-ueh cursor-pointer"
+                    >
+                      Chọn lại
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-black text-ueh flex items-center gap-1.5">
+                          <UserCheck size={14} className="text-ueh-orange shrink-0" />
+                          <span>Chọn đúng thẻ sinh viên của bạn ({unclaimedCards.length} bạn chưa check-in)</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Dù bạn dùng email, SĐT mới hay tên ngắn gọn — gõ tên để khớp nhanh hồ sơ cũ vào thẻ của mình.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSkipClaimPicker(true)}
+                        className="shrink-0 text-[10px] font-semibold text-slate-400 hover:text-slate-600 underline cursor-pointer"
+                      >
+                        Tự nhập mới
+                      </button>
+                    </div>
+
+                    {/* Ô tìm tên + nút chọn lớp */}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <div className="relative flex-1">
+                        <Search
+                          size={14}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                        />
+                        <input
+                          type="text"
+                          value={claimSearch}
+                          onChange={(e) => setClaimSearch(e.target.value)}
+                          placeholder="Gõ tên của bạn (VD: Hùng, Trang, Quốc Anh)..."
+                          className="w-full rounded-xl border border-blue-200 bg-white py-2 pl-8 pr-3 text-xs font-medium text-slate-800 placeholder-slate-400 focus:border-ueh focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center gap-1 rounded-xl bg-white p-1 border border-blue-100 shrink-0">
+                        {(["all", "TC10", "TC11", "TC12"] as const).map((cls) => (
+                          <button
+                            key={cls}
+                            type="button"
+                            onClick={() => setClaimClassFilter(cls)}
+                            className={`rounded-lg px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                              claimClassFilter === cls
+                                ? "bg-ueh text-white"
+                                : "text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            {cls === "all" ? "Tất cả" : cls}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Danh sách gợi ý / kết quả tìm kiếm thẻ */}
+                    {(() => {
+                      const listToShow = claimSearch.trim()
+                        ? filteredClaimCards
+                        : claimClassFilter !== "all"
+                        ? classFilteredUnclaimed
+                        : suggestedClaimCards;
+
+                      if (listToShow.length === 0) {
+                        return claimSearch.trim() ? (
+                          <p className="text-[11px] text-slate-500 italic px-1">
+                            Không thấy tên phù hợp trong danh sách chưa điểm danh. Bạn có thể tự nhập bên dưới.
+                          </p>
+                        ) : null;
+                      }
+
+                      return (
+                        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                          {!claimSearch.trim() && claimClassFilter === "all" && (
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-ueh-orange">
+                              Gợi ý trùng khớp với tài khoản của bạn:
+                            </div>
+                          )}
+                          {listToShow.map((card) => (
+                            <button
+                              key={card.id}
+                              type="button"
+                              onClick={() => handleSelectClaimCard(card)}
+                              className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-left hover:border-ueh hover:bg-blue-50/50 transition-colors cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="rounded bg-blue-50 px-1.5 py-0.2 text-[10px] font-black text-ueh">
+                                    {card.class_name}
+                                  </span>
+                                  <span className="text-xs font-extrabold text-slate-900 truncate">
+                                    {card.official_name}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                                  {[
+                                    card.birthday ? `SN: ${formatDirectoryBirthday(card.birthday)}` : "",
+                                    card.hometown ? `Quê: ${card.hometown}` : "",
+                                    card.company || "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ") || "Chưa có thông tin bổ sung"}
+                                </div>
+                              </div>
+                              <span className="shrink-0 rounded-lg bg-ueh px-2.5 py-1 text-[10px] font-bold text-white">
+                                Đây là mình ✓
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Avatar Section */}
             <div className="flex items-center gap-3.5 p-3 rounded-2xl border border-slate-200/80 bg-slate-50/70">
               <label className="relative shrink-0 cursor-pointer group" title="Chạm vào để tải ảnh từ máy / điện thoại">
