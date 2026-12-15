@@ -11,7 +11,9 @@ import {
   PenTool,
   PartyPopper,
   Lock,
-  LogIn
+  LogIn,
+  Trash2,
+  Loader2
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { useAuth } from "@/components/AuthProvider";
@@ -31,13 +33,14 @@ const INITIAL_MESSAGES: GuestbookEntry[] = [];
 
 export default function GuestbookSection() {
   const toast = useToast();
-  const { user, profile, openLogin } = useAuth();
+  const { user, profile, isAdmin, openLogin } = useAuth();
   const [messages, setMessages] = useState<GuestbookEntry[]>(INITIAL_MESSAGES);
   const [name, setName] = useState("");
   const [className, setClassName] = useState("TC10");
   const [message, setMessage] = useState("");
   const [likedIds, setLikedIds] = useState<string[]>([]);
-  const [isHoveredForm, setIsHoveredForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Tự động điền Họ và tên và Lớp theo tài khoản đăng nhập
   useEffect(() => {
@@ -71,11 +74,13 @@ export default function GuestbookSection() {
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!name.trim() || !message.trim()) {
       toast.error("Vui lòng nhập tên của bạn và nội dung lời nhắn!");
       return;
     }
 
+    setSubmitting(true);
     try {
       const res = await authFetch("/api/guestbook", {
         method: "POST",
@@ -93,25 +98,60 @@ export default function GuestbookSection() {
       if (Array.isArray(data.messages)) setMessages(data.messages);
       broadcastDataUpdate("guestbook");
 
-      // Đẩy lời nhắn mới từ Sổ Lưu Bút sang nhóm Zalo
-      try {
-        void fetch("/api/zalo-bot", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "guestbook",
-            fromDecline: false,
-            fullName: name.trim(),
-            className,
-            message: message.trim(),
-          }),
-        });
-      } catch {}
+      if (!data.deduplicated) {
+        // Đẩy lời nhắn mới từ Sổ Lưu Bút sang nhóm Zalo
+        try {
+          void fetch("/api/zalo-bot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "guestbook",
+              fromDecline: false,
+              fullName: name.trim(),
+              className,
+              message: message.trim(),
+            }),
+          });
+        } catch {}
+      }
 
       toast.success("Đã ghi lời nhắn vào sổ lưu bút và chia sẻ tới nhóm Zalo!");
       setMessage("");
     } catch {
       toast.error("Lỗi kết nối máy chủ, vui lòng thử lại!");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteMessage = async (entry: GuestbookEntry) => {
+    if (!isAdmin || deletingId) return;
+    if (!confirm(`Bạn có chắc muốn xóa lời nhắn của "${entry.name}" khỏi Sổ Lưu Bút?`)) {
+      return;
+    }
+
+    setDeletingId(entry.id);
+    const previous = [...messages];
+    setMessages((prev) => prev.filter((m) => m.id !== entry.id));
+
+    try {
+      const res = await authFetch(`/api/guestbook?id=${encodeURIComponent(entry.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không thể xóa lời nhắn");
+      }
+      if (Array.isArray(data.messages)) {
+        setMessages(data.messages);
+      }
+      broadcastDataUpdate("guestbook");
+      toast.success(`Đã xóa lời nhắn của ${entry.name}!`);
+    } catch (err: any) {
+      setMessages(previous);
+      toast.error(err?.message || "Lỗi xóa lời nhắn");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -247,9 +287,11 @@ export default function GuestbookSection() {
 
                     <button
                       type="submit"
-                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-xs sm:text-sm font-bold text-slate-950 font-black shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 hover:scale-[1.01] transition-all"
+                      disabled={submitting}
+                      className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-xs sm:text-sm font-black text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 hover:scale-[1.01] transition-all disabled:opacity-60"
                     >
-                      <Send size={15} /> Gửi lời nhắn vào sổ lưu bút
+                      {submitting ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                      <span>{submitting ? "Đang gửi..." : "Gửi lời nhắn vào sổ lưu bút"}</span>
                     </button>
                   </form>
                 )}
@@ -299,21 +341,41 @@ export default function GuestbookSection() {
                             </div>
                           </div>
 
-                          {/* Nút Like thả tim */}
-                          <button
-                            onClick={() => handleToggleLike(item.id)}
-                            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold transition-all ${
-                              isLiked
-                                ? "bg-rose-500 text-white shadow-xs"
-                                : "bg-emerald-900/40 text-emerald-200 hover:bg-emerald-800/50 hover:text-white"
-                            }`}
-                          >
-                            <Heart
-                              size={13}
-                              className={isLiked ? "fill-white text-white" : "text-rose-400"}
-                            />
-                            <span>{item.likes}</span>
-                          </button>
+                          {/* Nút Like thả tim & Nút Xóa dành riêng cho Admin */}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleLike(item.id)}
+                              className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                                isLiked
+                                  ? "bg-rose-500 text-white shadow-xs"
+                                  : "bg-emerald-900/40 text-emerald-200 hover:bg-emerald-800/50 hover:text-white"
+                              }`}
+                            >
+                              <Heart
+                                size={13}
+                                className={isLiked ? "fill-white text-white" : "text-rose-400"}
+                              />
+                              <span>{item.likes}</span>
+                            </button>
+
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={deletingId === item.id}
+                                onClick={() => void handleDeleteMessage(item)}
+                                title="Admin: Xóa lời nhắn này"
+                                aria-label={`Xóa lời nhắn của ${item.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/25 hover:bg-rose-500 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingId === item.id ? (
+                                  <Loader2 size={12} className="animate-spin" />
+                                ) : (
+                                  <Trash2 size={12} />
+                                )}
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {/* Nội dung lưu bút */}

@@ -1,20 +1,27 @@
 {
   "topics": [
+    "Kỷ niệm 15 năm",
     "Thời sinh viên",
     "Dã ngoại",
     "Hiện tại",
-    "Du lịch, gặp gỡ",
-    "Kỷ niệm 15 năm"
+    "Du lịch, gặp gỡ"
   ],
   "albumsMap": {
+    "Kỷ niệm 15 năm": [
+      "Hội ngộ 12/12/2026",
+      "Giảng đường Cơ sở B",
+      "Tiệc Ẩm Thực Quê Nhà",
+      "Họp trù bị"
+    ],
     "Thời sinh viên": [
       "Lễ tốt nghiệp",
-      "Ảnh giảng đường",
+      "Gala Night",
       "Đời sinh viên"
     ],
     "Dã ngoại": [
-      "Hoạt động Team",
-      "Night Gala"
+      "Phan Thiết",
+      "Paradise Vũng Tàu",
+      "Suối Tiên"
     ],
     "Hiện tại": [
       "Cuộc sống & sự nghiệp"
@@ -24,11 +31,9 @@
       "Đám cưới, hiếu hỷ",
       "Tour Bà nà, Hội An",
       "Tour Huế, Đà Nẵng",
-      "Tour Bình Dương, Bình Phước"
-    ],
-    "Kỷ niệm 15 năm": [
-      "Họp trù bị"
+      "Tour Bình Dương, Bình Phước",
+      "Tour Miền Tây"
     ]
   },
-  "updatedAt": 1795194000000
+  "updatedAt": 1797302239713
 }

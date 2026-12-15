@@ -30,18 +30,30 @@ export interface GalleryTaxonomy {
 
 export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
   topics: [
+    "Kỷ niệm 15 năm",
     "Thời sinh viên",
     "Dã ngoại",
     "Hiện tại",
     "Du lịch, gặp gỡ",
-    "Kỷ niệm 15 năm",
   ],
   albumsMap: {
-    "Thời sinh viên": ["Lễ tốt nghiệp", "Ảnh giảng đường", "Đời sinh viên"],
-    "Dã ngoại": ["Hoạt động Team", "Night Gala"],
+    "Kỷ niệm 15 năm": [
+      "Hội ngộ 12/12/2026",
+      "Giảng đường Cơ sở B",
+      "Tiệc Ẩm Thực Quê Nhà",
+      "Họp trù bị",
+    ],
+    "Thời sinh viên": ["Lễ tốt nghiệp", "Gala Night", "Đời sinh viên"],
+    "Dã ngoại": ["Phan Thiết", "Paradise Vũng Tàu", "Suối Tiên"],
     "Hiện tại": ["Cuộc sống & sự nghiệp"],
-    "Du lịch, gặp gỡ": ["Họp lớp & Hội ngộ", "Du lịch bạn bè", "Đám cưới, hiếu hỷ", "Gặp gỡ", "Tour Bà nà, Hội An"],
-    "Kỷ niệm 15 năm": ["Hội ngộ 15 năm (2026)", "Họp trù bị"],
+    "Du lịch, gặp gỡ": [
+      "Họp lớp & Hội ngộ",
+      "Đám cưới, hiếu hỷ",
+      "Tour Bà nà, Hội An",
+      "Tour Huế, Đà Nẵng",
+      "Tour Bình Dương, Bình Phước",
+      "Tour Miền Tây",
+    ],
   },
 };
 

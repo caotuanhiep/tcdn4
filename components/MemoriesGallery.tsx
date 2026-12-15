@@ -69,8 +69,8 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Tiệc Ẩm Thực Quê Nhà",
       "Họp trù bị",
     ],
-    "Thời sinh viên": ["Lễ tốt nghiệp", "Ảnh giảng đường", "Đời sinh viên"],
-    "Dã ngoại": ["Hoạt động Team", "Night Gala"],
+    "Thời sinh viên": ["Lễ tốt nghiệp", "Gala Night", "Đời sinh viên"],
+    "Dã ngoại": ["Phan Thiết", "Paradise Vũng Tàu", "Suối Tiên"],
     "Hiện tại": ["Cuộc sống & sự nghiệp"],
     "Du lịch, gặp gỡ": [
       "Họp lớp & Hội ngộ",
@@ -78,6 +78,7 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Tour Bà nà, Hội An",
       "Tour Huế, Đà Nẵng",
       "Tour Bình Dương, Bình Phước",
+      "Tour Miền Tây",
     ],
   },
 };
@@ -120,8 +121,8 @@ export function resolveAlbum(
     if (title.includes("tốt nghiệp") || title.includes("tot nghiep")) {
       if (availableAlbums.includes("Lễ tốt nghiệp")) return "Lễ tốt nghiệp";
     }
-    if (title.includes("giảng đường") || title.includes("lớp học") || title.includes("lop")) {
-      if (availableAlbums.includes("Ảnh giảng đường")) return "Ảnh giảng đường";
+    if (title.includes("gala")) {
+      if (availableAlbums.includes("Gala Night")) return "Gala Night";
     }
     if (title.includes("sinh viên") || title.includes("ktx") || title.includes("kí túc")) {
       if (availableAlbums.includes("Đời sinh viên")) return "Đời sinh viên";

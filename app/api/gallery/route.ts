@@ -71,8 +71,8 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Tiệc Ẩm Thực Quê Nhà",
       "Họp trù bị",
     ],
-    "Thời sinh viên": ["Lễ tốt nghiệp", "Ảnh giảng đường", "Đời sinh viên"],
-    "Dã ngoại": ["Hoạt động Team", "Night Gala"],
+    "Thời sinh viên": ["Lễ tốt nghiệp", "Gala Night", "Đời sinh viên"],
+    "Dã ngoại": ["Phan Thiết", "Paradise Vũng Tàu", "Suối Tiên"],
     "Hiện tại": ["Cuộc sống & sự nghiệp"],
     "Du lịch, gặp gỡ": [
       "Họp lớp & Hội ngộ",
@@ -80,6 +80,7 @@ export const DEFAULT_TAXONOMY: GalleryTaxonomy = {
       "Tour Bà nà, Hội An",
       "Tour Huế, Đà Nẵng",
       "Tour Bình Dương, Bình Phước",
+      "Tour Miền Tây",
     ],
   },
 };
@@ -610,9 +611,14 @@ export async function DELETE(req: NextRequest) {
       } catch {}
     }
 
-    // Thử xóa trong table gallery
+    // Thử xóa trong table gallery (theo id số hoặc theo image_url để xóa tận gốc)
     try {
-      await supabase.from("gallery").delete().eq("id", id);
+      if (/^\d+$/.test(id)) {
+        await supabase.from("gallery").delete().eq("id", Number(id));
+      }
+      if (target?.imgSrc) {
+        await supabase.from("gallery").delete().eq("image_url", target.imgSrc.split("?")[0]);
+      }
     } catch {}
 
     return NextResponse.json({ success: true, photos: updatedList });
