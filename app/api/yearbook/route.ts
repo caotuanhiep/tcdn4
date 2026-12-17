@@ -7,10 +7,10 @@ export const DEFAULT_REUNION_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
 
 const YEARBOOK_STORAGE_PATH = "settings/yearbook-15y.json";
-const YEARBOOK_CACHE_TTL_MS = 30_000;
+const YEARBOOK_CACHE_TTL_MS = 10_000;
 let cachedYearbook: { data: YearbookConfig; at: number } | null = null;
 const PUBLIC_SHORT_CACHE_HEADERS = {
-  "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120",
+  "Cache-Control": "public, max-age=10, s-maxage=15, stale-while-revalidate=30",
 };
 
 export interface YearbookVideoItem {

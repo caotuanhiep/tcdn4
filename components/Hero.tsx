@@ -28,7 +28,7 @@ const ZALO_GROUP_URL = "https://zalo.me/g/yodibu606";
 const REUNION_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
 const DEFAULT_HERO_CAPTION = "Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)";
-const IMAGE_SLIDE_INTERVAL_MS = 5500;
+const IMAGE_SLIDE_INTERVAL_MS = 4500;
 
 interface HeroBannerSlide {
   id: string;
@@ -73,19 +73,19 @@ function HeroVideoThumb({
   }, [video.url, video.thumbnailUrl]);
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#062B43] via-[#0A3A59] to-[#041B2D] ring-1 ring-white/10">
+    <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#0A3A59] via-[#0D4A70] to-[#062B43] ring-1 ring-white/15">
       {activeThumb ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={activeThumb}
           alt={video.title}
-          width={320}
-          height={180}
+          width={400}
+          height={400}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setCandIdx((prev) => prev + 1)}
-          className="h-full w-full object-cover object-center transition-transform duration-300 group-hover/vcard:scale-105"
+          className="h-full w-full object-cover object-[center_20%] brightness-[1.06] contrast-[1.04] saturate-[1.05] transition-transform duration-300 group-hover/vcard:scale-105"
         />
       ) : isDirectVideo ? (
         <video
@@ -93,36 +93,34 @@ function HeroVideoThumb({
           muted
           playsInline
           preload="metadata"
-          className="h-full w-full object-cover object-center"
+          className="h-full w-full object-cover object-[center_20%] brightness-[1.05]"
         />
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-blue-200/60">
-          <Film size={22} className="text-ueh-gold/80" />
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-blue-100/80">
+          <Film size={24} className="text-ueh-gold" />
           <span className="text-[10px] font-bold tracking-wide uppercase">
             {sourceInfo.label}
           </span>
         </div>
       )}
 
-      {/* Subtle cinema vignette */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/15 to-transparent" />
+      {/* Chỉ phủ mờ rất nhẹ ở mép dưới để giữ toàn bộ khuôn mặt & ảnh sáng rõ */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-slate-950/60 via-slate-950/15 to-transparent" />
 
       {/* Sequence badge */}
-      <span className="absolute left-1.5 top-1.5 rounded-md bg-slate-950/75 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-ueh-gold backdrop-blur-xs border border-white/10">
+      <span className="absolute left-1.5 top-1.5 rounded-md bg-slate-950/65 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-ueh-gold backdrop-blur-xs border border-white/15">
         {String(index + 1).padStart(2, "0")}
       </span>
 
-      {/* Duration or source pill */}
-      <span className="absolute right-1.5 bottom-1.5 rounded-md bg-slate-950/75 px-1.5 py-0.5 text-[9px] font-bold text-white/90 backdrop-blur-xs border border-white/10">
+      {/* Duration or source pill (góc dưới trái) */}
+      <span className="absolute left-1.5 bottom-1.5 rounded-md bg-slate-950/65 px-1.5 py-0.5 text-[9px] font-bold text-white backdrop-blur-xs border border-white/15">
         {video.duration || (sourceInfo.kind === "gdrive" ? "Drive" : sourceInfo.label)}
       </span>
 
-      {/* Centered glass Play button */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/65 text-white border border-white/30 backdrop-blur-sm shadow-lg transition-all duration-200 group-hover/vcard:scale-110 group-hover/vcard:bg-ueh-orange group-hover/vcard:border-ueh-gold">
-          <Play size={14} className="translate-x-[1px] fill-current" />
-        </span>
-      </div>
+      {/* Nút Play trắng sáng góc dưới phải (không che mặt nhân vật ở giữa khung hình) */}
+      <span className="absolute right-1.5 bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-ueh-orange shadow-md ring-1 ring-black/5 transition-all duration-200 group-hover/vcard:scale-110 group-hover/vcard:bg-ueh-orange group-hover/vcard:text-white">
+        <Play size={12} className="translate-x-[1px] fill-current" />
+      </span>
     </div>
   );
 }
@@ -440,12 +438,12 @@ export default function Hero() {
           </div>
         </div>
 
-        {/* 4. BANNER SHOWCASE 2 CỘT: TRÁI 70% SLIDE ẢNH — PHẢI 30% DANH SÁCH VIDEO CUỘN DỌC (MOBILE CUỘN NGANG BÊN DƯỚI) */}
+        {/* 4. BANNER SHOWCASE 2 CỘT: TRÁI 75% SLIDE ẢNH (CHẠY ĐỦ TẤT CẢ 4 ẢNH) — PHẢI 25% VIDEO THUMBNAIL VUÔNG CUỘN DỌC (MOBILE TRƯỢT NGANG) */}
         <div className="relative mx-auto max-w-6xl mb-8">
           <div className="rounded-3xl border border-slate-200/90 bg-white p-2 sm:p-3 shadow-xl shadow-slate-900/5">
-            <div className="grid grid-cols-1 lg:grid-cols-10 gap-2.5 sm:gap-3 items-stretch">
-              {/* CỘT TRÁI (70% Desktop): Slide Ảnh Banner Lớn */}
-              <div className="lg:col-span-7 min-w-0">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch">
+              {/* CỘT TRÁI (75% Desktop): Slide Ảnh Banner Lớn */}
+              <div className="lg:col-span-9 min-w-0">
                 <div
                   className="group/banner relative aspect-[3/2] w-full overflow-hidden rounded-2xl bg-slate-900 select-none"
                   onTouchStart={(e) => {
@@ -485,7 +483,6 @@ export default function Hero() {
                           width={1200}
                           height={800}
                           fetchPriority={idx === 0 ? "high" : "low"}
-                          loading={idx === 0 ? undefined : "lazy"}
                           decoding="async"
                           className="h-full w-full object-cover object-center"
                         />
@@ -493,7 +490,7 @@ export default function Hero() {
                     );
                   })}
 
-                  {/* Chỉ báo slide ảnh (góc trên trái) */}
+                  {/* Chỉ báo slide ảnh (góc trên trái) kèm số thứ tự 1/4 */}
                   {totalSlides > 1 && (
                     <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-1.5 rounded-full bg-slate-950/55 border border-white/15 backdrop-blur-md px-2.5 py-1.5 shadow-sm">
                       {heroSlides.map((slide, idx) => {
@@ -503,7 +500,7 @@ export default function Hero() {
                             key={slide.id}
                             type="button"
                             onClick={() => setActiveSlideIdx(idx)}
-                            aria-label={`Chuyển sang ảnh banner ${idx + 1}`}
+                            aria-label={`Chuyển sang ảnh banner ${idx + 1}/${totalSlides}`}
                             className={`rounded-full transition-all cursor-pointer ${
                               isActive
                                 ? "h-2 w-6 bg-ueh-gold"
@@ -512,6 +509,9 @@ export default function Hero() {
                           />
                         );
                       })}
+                      <span className="ml-1 text-[10px] font-extrabold text-white/90 tabular-nums">
+                        {safeSlideIdx + 1}/{totalSlides}
+                      </span>
                     </div>
                   )}
 
@@ -560,12 +560,12 @@ export default function Hero() {
                 </div>
               </div>
 
-              {/* CỘT PHẢI (30% Desktop, khóa đúng 100% chiều cao ảnh banner nhờ lg:absolute lg:inset-0; Mobile nằm dưới và trượt ngang) */}
+              {/* CỘT PHẢI (25% Desktop, khóa đúng 100% chiều cao ảnh banner nhờ lg:absolute lg:inset-0; Mobile nằm dưới và trượt ngang) */}
               <div className="lg:col-span-3 lg:relative min-w-0">
                 <div className="lg:absolute lg:inset-0 flex flex-col overflow-hidden rounded-2xl border border-slate-800/80 bg-gradient-to-b from-[#041C2C] via-[#07273D] to-[#041826] text-white shadow-inner">
                   {/* Header thanh Video */}
-                  <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2.5 shrink-0 bg-white/[0.03]">
-                    <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 px-2.5 py-2.5 shrink-0 bg-white/[0.03]">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-ueh-orange to-amber-500 text-white shadow-xs">
                         <Film size={13} />
                       </span>
@@ -573,7 +573,7 @@ export default function Hero() {
                         Video Kỷ Niệm
                       </span>
                       {heroVideos.length > 0 && (
-                        <span className="rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-extrabold text-ueh-gold shrink-0">
+                        <span className="rounded-full bg-white/12 px-1.5 py-0.5 text-[10px] font-extrabold text-ueh-gold shrink-0">
                           {heroVideos.length}
                         </span>
                       )}
@@ -582,7 +582,7 @@ export default function Hero() {
                     {heroVideos.length > 1 && (
                       <>
                         <span className="hidden lg:inline-flex items-center gap-0.5 text-[10px] font-semibold text-blue-200/75 shrink-0">
-                          <span>Lướt xem</span>
+                          <span>Lướt</span>
                           <ChevronDown size={12} className="text-ueh-gold" />
                         </span>
                         <span className="inline-flex lg:hidden items-center gap-0.5 text-[10px] font-semibold text-blue-200/75 shrink-0">
@@ -611,7 +611,7 @@ export default function Hero() {
                       <div
                         role="list"
                         aria-label="Danh sách video kỷ niệm TCDN4"
-                        className="flex flex-row gap-2.5 overflow-x-auto snap-x snap-mandatory p-2.5 no-scrollbar lg:h-full lg:flex-col lg:gap-2.5 lg:overflow-y-auto lg:overflow-x-hidden lg:snap-none lg:p-2.5 lg:pr-2 hero-video-scroll"
+                        className="flex flex-row gap-2.5 overflow-x-auto snap-x snap-mandatory p-2.5 no-scrollbar lg:h-full lg:flex-col lg:gap-2.5 lg:overflow-y-auto lg:overflow-x-hidden lg:snap-none lg:p-2 lg:pr-1.5 hero-video-scroll"
                       >
                         {heroVideos.map((vid, idx) => (
                           <button
@@ -619,11 +619,11 @@ export default function Hero() {
                             type="button"
                             role="listitem"
                             onClick={() => setActiveVideoIdx(idx)}
-                            className="group/vcard w-[210px] sm:w-[235px] shrink-0 snap-start lg:w-full flex flex-col gap-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.10] border border-white/[0.08] hover:border-ueh-gold/50 p-1.5 text-left transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-ueh-gold"
+                            className="group/vcard w-[156px] sm:w-[172px] shrink-0 snap-start lg:w-full flex flex-col gap-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] hover:border-ueh-gold/60 p-1.5 text-left transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-ueh-gold"
                           >
                             <HeroVideoThumb video={vid} index={idx} />
                             <div className="px-0.5 pb-0.5">
-                              <p className="text-[11.5px] sm:text-xs font-bold text-slate-100 group-hover/vcard:text-ueh-gold transition-colors line-clamp-2 leading-snug">
+                              <p className="text-[11px] sm:text-[11.5px] font-bold text-slate-100 group-hover/vcard:text-ueh-gold transition-colors line-clamp-2 leading-snug">
                                 {vid.title}
                               </p>
                             </div>

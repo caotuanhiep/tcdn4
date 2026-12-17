@@ -690,8 +690,8 @@ export function getVideoThumbnailCandidates(
 
   const driveId = extractDriveFileId(url);
   if (driveId) {
-    candidates.push(`https://drive.google.com/thumbnail?id=${driveId}&sz=w640`);
-    candidates.push(`https://lh3.googleusercontent.com/d/${driveId}=w640`);
+    candidates.push(`https://drive.google.com/thumbnail?id=${driveId}&sz=w1000`);
+    candidates.push(`https://lh3.googleusercontent.com/d/${driveId}=w1000`);
     return candidates;
   }
 

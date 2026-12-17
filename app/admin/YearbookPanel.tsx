@@ -110,7 +110,7 @@ function AdminVideoThumbPreview({
   const active = candidates[idx] || null;
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900 ring-1 ring-slate-200">
+    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-slate-900 ring-1 ring-slate-200">
       {active ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -118,7 +118,7 @@ function AdminVideoThumbPreview({
           alt={title}
           referrerPolicy="no-referrer"
           onError={() => setIdx((p) => p + 1)}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-[center_20%] brightness-[1.06] contrast-[1.04]"
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
@@ -126,11 +126,9 @@ function AdminVideoThumbPreview({
           <span className="text-[9px] font-bold uppercase">{srcInfo.label}</span>
         </div>
       )}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/25">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white border border-white/30">
-          <Play size={11} className="translate-x-[0.5px] fill-current" />
-        </span>
-      </div>
+      <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-ueh-orange shadow-sm">
+        <Play size={10} className="translate-x-[0.5px] fill-current" />
+      </span>
     </div>
   );
 }
@@ -629,13 +627,13 @@ export default function YearbookPanel() {
               <span>Quản lý Banner Hero &amp; Sổ Kỷ Yếu 15 Năm</span>
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Quản lý trực quan Banner đầu trang chủ chia 2 phần: <strong>Trái 70% (Slide ảnh)</strong> +{" "}
-              <strong>Phải 30% (Danh sách Video Google Drive cuộn dọc / mobile cuộn ngang)</strong>, và Sổ Kỷ Yếu 15 Năm.
+              Quản lý trực quan Banner đầu trang chủ chia 2 phần: <strong>Trái 75% (Slide 4 ảnh)</strong> +{" "}
+              <strong>Phải 25% (Danh sách Video Google Drive thumbnail vuông cuộn dọc / mobile cuộn ngang)</strong>, và Sổ Kỷ Yếu 15 Năm.
             </p>
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-[11px] font-bold text-ueh">
             <LayoutPanelLeft size={14} className="text-ueh-orange" />
-            <span>Bố cục Banner: 70% Slide Ảnh | 30% Video Reel</span>
+            <span>Bố cục Banner: 75% Slide 4 Ảnh | 25% Video Vuông</span>
           </div>
         </div>
       </div>
@@ -645,7 +643,7 @@ export default function YearbookPanel() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ueh-orange mb-1">
-              Banner Hero • Cột Phải (30%) / Mobile Trượt Ngang
+              Banner Hero • Cột Phải (25% Thumbnail Vuông) / Mobile Trượt Ngang
             </div>
             <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
               <Film size={17} className="text-ueh-orange" />
@@ -858,7 +856,7 @@ export default function YearbookPanel() {
                         : "border-slate-200 bg-white hover:border-ueh/40"
                     }`}
                   >
-                    <div className="w-28 sm:w-32 shrink-0">
+                    <div className="w-20 sm:w-24 shrink-0">
                       <AdminVideoThumbPreview
                         url={vid.url}
                         thumbnailUrl={vid.thumbnailUrl}
@@ -948,7 +946,7 @@ export default function YearbookPanel() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ueh mb-1">
-              Banner Hero • Cột Trái (70%)
+              Banner Hero • Cột Trái (75%)
             </div>
             <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
               <ImageIcon size={16} className="text-ueh" />
