@@ -5,7 +5,7 @@ const CONTENT_SECURITY_POLICY = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://img.vietqr.io https://i.ytimg.com https://drive.google.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://lh3.google.com https://img.vietqr.io https://i.ytimg.com https://img.youtube.com https://drive.google.com https://drive.usercontent.google.com",
   "media-src 'self' blob: https://*.supabase.co",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://img.vietqr.io",
   "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://drive.google.com",

@@ -2,22 +2,32 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   CloudDownload,
+  Edit3,
   ExternalLink,
   Film,
   ImageIcon,
+  LayoutPanelLeft,
   Loader2,
+  Play,
+  Plus,
   Save,
   Trash2,
   Upload,
-  Video,
-  VolumeX,
+  X,
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
 import { authFetch, broadcastDataUpdate } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase/client";
-import { extractYouTubeId } from "@/lib/stage";
+import {
+  extractDriveFileId,
+  extractYouTubeId,
+  getVideoSourceInfo,
+  getVideoThumbnailCandidates,
+} from "@/lib/stage";
 
 const DEFAULT_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
@@ -31,40 +41,44 @@ interface HeroSlide {
   caption?: string;
 }
 
-const HERO_SLOTS: {
+interface HeroReelVideo {
+  id: string;
+  title: string;
+  url: string;
+  thumbnailUrl?: string;
+  duration?: string;
+  createdAt?: string;
+}
+
+const HERO_PHOTO_SLOTS: {
   id: string;
   slotIndex: number;
-  type: "image" | "video";
   label: string;
   hint: string;
 }[] = [
   {
     id: "hero-img-1",
     slotIndex: 1,
-    type: "image",
     label: "Slide 1 • Ảnh Banner Chính",
-    hint: "Ảnh tập thể sắc nét (tối đa 25MB, giữ nguyên độ phân giải gốc)",
+    hint: "Ảnh tập thể sắc nét (≤ 25MB, giữ nguyên độ phân giải gốc)",
   },
   {
     id: "hero-img-2",
     slotIndex: 2,
-    type: "image",
     label: "Slide 2 • Ảnh Banner 2",
-    hint: "Ảnh khoảnh khắc hội ngộ / giảng đường (tối đa 25MB)",
+    hint: "Ảnh khoảnh khắc hội ngộ / giảng đường (≤ 25MB)",
   },
   {
     id: "hero-img-3",
     slotIndex: 3,
-    type: "image",
     label: "Slide 3 • Ảnh Banner 3",
-    hint: "Ảnh tiệc Ẩm Thực Quê Nhà / giao lưu (tối đa 25MB)",
+    hint: "Ảnh tiệc Ẩm Thực Quê Nhà / giao lưu (≤ 25MB)",
   },
   {
-    id: "hero-vid-1",
+    id: "hero-img-4",
     slotIndex: 4,
-    type: "video",
-    label: "Slide 4 • Video Banner (Tắt tiếng mặc định)",
-    hint: "Upload clip MP4/WebM/MOV (≤ 50MB) hoặc dán link MP4/YouTube — tự phát không tiếng khi xoay tới",
+    label: "Slide 4 • Ảnh Banner 4",
+    hint: "Ảnh kỷ niệm mở rộng tùy chọn (≤ 25MB)",
   },
 ];
 
@@ -76,9 +90,49 @@ interface YearbookVideo {
   createdAt: string;
 }
 
-function extractDriveFileId(url: string): string | null {
-  const m = (url || "").match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-  return m?.[1] || null;
+function AdminVideoThumbPreview({
+  url,
+  thumbnailUrl,
+  title,
+}: {
+  url: string;
+  thumbnailUrl?: string;
+  title: string;
+}) {
+  const candidates = getVideoThumbnailCandidates(url, thumbnailUrl);
+  const [idx, setIdx] = useState(0);
+  const srcInfo = getVideoSourceInfo(url);
+
+  useEffect(() => {
+    setIdx(0);
+  }, [url, thumbnailUrl]);
+
+  const active = candidates[idx] || null;
+
+  return (
+    <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-900 ring-1 ring-slate-200">
+      {active ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={active}
+          alt={title}
+          referrerPolicy="no-referrer"
+          onError={() => setIdx((p) => p + 1)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-slate-400">
+          <Film size={18} className="text-ueh-gold" />
+          <span className="text-[9px] font-bold uppercase">{srcInfo.label}</span>
+        </div>
+      )}
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/25">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-950/75 text-white border border-white/30">
+          <Play size={11} className="translate-x-[0.5px] fill-current" />
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export default function YearbookPanel() {
@@ -86,11 +140,22 @@ export default function YearbookPanel() {
   const [loading, setLoading] = useState(true);
   const [driveUrl, setDriveUrl] = useState(DEFAULT_DRIVE_URL);
   const [heroSlides, setHeroSlides] = useState<Record<string, HeroSlide>>({});
-  const [heroVideoLinkDraft, setHeroVideoLinkDraft] = useState("");
   const [uploadingSlotId, setUploadingSlotId] = useState<string | null>(null);
   const [savingSlides, setSavingSlides] = useState(false);
   const [savingDrive, setSavingDrive] = useState(false);
 
+  // Quản lý cột Video Hero bên phải (30% Desktop / Horizontal scroll Mobile)
+  const [heroVideos, setHeroVideos] = useState<HeroReelVideo[]>([]);
+  const [hvEditingId, setHvEditingId] = useState<string | null>(null);
+  const [hvTitle, setHvTitle] = useState("");
+  const [hvUrl, setHvUrl] = useState("");
+  const [hvDuration, setHvDuration] = useState("");
+  const [hvThumbUrl, setHvThumbUrl] = useState("");
+  const [savingHeroVideos, setSavingHeroVideos] = useState(false);
+  const [uploadingHvThumb, setUploadingHvThumb] = useState(false);
+  const hvThumbInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Quản lý danh sách Video Sổ Kỷ Yếu 15 Năm (Section bên dưới)
   const [videos, setVideos] = useState<YearbookVideo[]>([]);
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -100,53 +165,55 @@ export default function YearbookPanel() {
   const slotInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const mapSlidesToRecord = useCallback((slidesRaw: unknown, fallbackBanner?: string): Record<string, HeroSlide> => {
-    const map: Record<string, HeroSlide> = {};
-    const list: HeroSlide[] = Array.isArray(slidesRaw) ? slidesRaw : [];
+  const mapSlidesToRecord = useCallback(
+    (slidesRaw: unknown, fallbackBanner?: string): Record<string, HeroSlide> => {
+      const map: Record<string, HeroSlide> = {};
+      const list: HeroSlide[] = Array.isArray(slidesRaw) ? slidesRaw : [];
 
-    for (const s of list) {
-      if (!s || !s.url) continue;
-      if (HERO_SLOTS.some((slot) => slot.id === s.id)) {
-        map[s.id] = {
-          id: s.id,
-          type: s.type === "video" ? "video" : "image",
-          url: s.url,
-          caption: s.caption || "",
-        };
-      } else {
-        // Gán vào slot trống cùng loại nếu ID cũ không khớp
-        const target = HERO_SLOTS.find((slot) => slot.type === (s.type === "video" ? "video" : "image") && !map[slot.id]);
-        if (target) {
-          map[target.id] = {
-            id: target.id,
-            type: target.type,
+      for (const s of list) {
+        if (!s || !s.url || s.type === "video") continue;
+        if (HERO_PHOTO_SLOTS.some((slot) => slot.id === s.id)) {
+          map[s.id] = {
+            id: s.id,
+            type: "image",
             url: s.url,
             caption: s.caption || "",
           };
+        } else {
+          const target = HERO_PHOTO_SLOTS.find((slot) => !map[slot.id]);
+          if (target) {
+            map[target.id] = {
+              id: target.id,
+              type: "image",
+              url: s.url,
+              caption: s.caption || "",
+            };
+          }
         }
       }
-    }
 
-    if (Object.keys(map).length === 0 && fallbackBanner) {
-      map["hero-img-1"] = {
-        id: "hero-img-1",
-        type: "image",
-        url: fallbackBanner,
-        caption: DEFAULT_HERO_CAPTION,
-      };
-    }
+      if (Object.keys(map).length === 0 && fallbackBanner) {
+        map["hero-img-1"] = {
+          id: "hero-img-1",
+          type: "image",
+          url: fallbackBanner,
+          caption: DEFAULT_HERO_CAPTION,
+        };
+      }
 
-    return map;
-  }, []);
+      return map;
+    },
+    []
+  );
 
   const buildOrderedSlidesArray = (record: Record<string, HeroSlide>): HeroSlide[] => {
     const ordered: HeroSlide[] = [];
-    for (const slot of HERO_SLOTS) {
+    for (const slot of HERO_PHOTO_SLOTS) {
       const item = record[slot.id];
       if (item && item.url.trim()) {
         ordered.push({
           id: slot.id,
-          type: slot.type,
+          type: "image",
           url: item.url.trim(),
           caption: (item.caption || "").trim() || undefined,
         });
@@ -165,15 +232,36 @@ export default function YearbookPanel() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || "Không lưu được danh sách Slide Banner");
+        throw new Error(data?.error || "Không lưu được danh sách Ảnh Banner");
       }
       setHeroSlides(mapSlidesToRecord(data.yearbook?.heroSlides, data.yearbook?.heroBannerUrl));
       broadcastDataUpdate("settings");
       toast.success(successMsg);
     } catch (err: any) {
-      toast.error(err?.message || "Lỗi lưu Slide Banner");
+      toast.error(err?.message || "Lỗi lưu Ảnh Banner");
     } finally {
       setSavingSlides(false);
+    }
+  };
+
+  const persistHeroVideos = async (nextList: HeroReelVideo[], successMsg: string) => {
+    setSavingHeroVideos(true);
+    try {
+      const res = await authFetch("/api/yearbook", {
+        method: "PUT",
+        body: JSON.stringify({ heroVideos: nextList }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Không lưu được danh sách Video Hero");
+      }
+      setHeroVideos(Array.isArray(data.yearbook?.heroVideos) ? data.yearbook.heroVideos : nextList);
+      broadcastDataUpdate("settings");
+      toast.success(successMsg);
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi lưu danh sách Video Hero");
+    } finally {
+      setSavingHeroVideos(false);
     }
   };
 
@@ -184,9 +272,8 @@ export default function YearbookPanel() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.success && data.yearbook) {
         setDriveUrl(data.yearbook.driveUrl || DEFAULT_DRIVE_URL);
-        const mapped = mapSlidesToRecord(data.yearbook.heroSlides, data.yearbook.heroBannerUrl);
-        setHeroSlides(mapped);
-        setHeroVideoLinkDraft(mapped["hero-vid-1"]?.url || "");
+        setHeroSlides(mapSlidesToRecord(data.yearbook.heroSlides, data.yearbook.heroBannerUrl));
+        setHeroVideos(Array.isArray(data.yearbook.heroVideos) ? data.yearbook.heroVideos : []);
         setVideos(Array.isArray(data.yearbook.videos) ? data.yearbook.videos : []);
       }
     } catch {
@@ -196,55 +283,57 @@ export default function YearbookPanel() {
     }
   }, [mapSlidesToRecord, toast]);
 
-  const handleUploadHeroSlot = async (slotId: string, mediaType: "image" | "video", file: File) => {
-    const maxBytes = mediaType === "video" ? 50 * 1024 * 1024 : 25 * 1024 * 1024;
+  useEffect(() => {
+    void loadYearbook();
+  }, [loadYearbook]);
+
+  const uploadImageDirect = async (slotId: string, file: File): Promise<string> => {
+    const signRes = await authFetch("/api/yearbook", {
+      method: "POST",
+      body: JSON.stringify({
+        action: "sign-hero-upload",
+        slotId,
+        mediaType: "image",
+        fileName: file.name,
+      }),
+    });
+    const signData = await signRes.json().catch(() => ({}));
+
+    if (signRes.ok && signData?.success && signData.path && signData.token && signData.publicUrl) {
+      const supabase = getSupabase();
+      const { error: directErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .uploadToSignedUrl(signData.path, signData.token, file, {
+          contentType: file.type || "image/jpeg",
+          cacheControl: "3600",
+        });
+      if (!directErr) {
+        return signData.publicUrl;
+      }
+    }
+    throw new Error("Không tải trực tiếp được ảnh lên Cloud Storage. Vui lòng thử lại!");
+  };
+
+  const handleUploadHeroSlot = async (slotId: string, file: File) => {
+    const maxBytes = 25 * 1024 * 1024;
     if (file.size > maxBytes) {
-      toast.error(
-        mediaType === "video"
-          ? "Video vượt quá 50MB. Bạn hãy nén nhẹ xuống ≤ 50MB hoặc dán link MP4/YouTube nhé!"
-          : "Ảnh vượt quá 25MB."
-      );
+      toast.error("Ảnh vượt quá 25MB.");
       return;
     }
 
     setUploadingSlotId(slotId);
     try {
       let uploadedUrl = "";
-
-      // 1. Ưu tiên upload trực tiếp lên Supabase Storage bằng Signed Upload URL (vượt giới hạn 4.5MB của Vercel, tải ảnh gốc 25MB & video 50MB siêu mượt)
-      const signRes = await authFetch("/api/yearbook", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "sign-hero-upload",
-          slotId,
-          mediaType,
-          fileName: file.name,
-        }),
-      });
-      const signData = await signRes.json().catch(() => ({}));
-
-      if (signRes.ok && signData?.success && signData.path && signData.token && signData.publicUrl) {
-        const supabase = getSupabase();
-        const { error: directErr } = await supabase.storage
-          .from(BUCKET_NAME)
-          .uploadToSignedUrl(signData.path, signData.token, file, {
-            contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
-            cacheControl: "3600",
-          });
-        if (!directErr) {
-          uploadedUrl = signData.publicUrl;
-        }
-      }
-
-      // 2. Fallback qua API server nếu signed upload không khả dụng và file nhỏ (<= 4MB)
-      if (!uploadedUrl) {
+      try {
+        uploadedUrl = await uploadImageDirect(slotId, file);
+      } catch {
         if (file.size > 4 * 1024 * 1024) {
           throw new Error("Không tải trực tiếp được lên Cloud Storage. Vui lòng thử lại sau giây lát!");
         }
         const fd = new FormData();
         fd.append("kind", "hero-slide");
         fd.append("slotId", slotId);
-        fd.append("mediaType", mediaType);
+        fd.append("mediaType", "image");
         fd.append("caption", heroSlides[slotId]?.caption || "");
         fd.append("file", file);
         const res = await authFetch("/api/yearbook", {
@@ -256,90 +345,154 @@ export default function YearbookPanel() {
           throw new Error(data?.error || "Không tải file lên được");
         }
         setHeroSlides(mapSlidesToRecord(data.yearbook?.heroSlides, data.yearbook?.heroBannerUrl));
-        if (slotId === "hero-vid-1" && data.slide?.url) {
-          setHeroVideoLinkDraft(data.slide.url);
-        }
         broadcastDataUpdate("settings");
-        toast.success(
-          mediaType === "video"
-            ? "Đã tải Video Banner (tắt tiếng mặc định) lên trang chủ!"
-            : "Đã cập nhật ảnh Banner gốc lên trang chủ!"
-        );
+        toast.success("Đã cập nhật ảnh Banner gốc lên trang chủ!");
         return;
       }
 
-      // 3. Lưu URL mới vào cấu hình heroSlides
       const nextRecord: Record<string, HeroSlide> = {
         ...heroSlides,
         [slotId]: {
           id: slotId,
-          type: mediaType,
+          type: "image",
           url: uploadedUrl,
           caption: heroSlides[slotId]?.caption || DEFAULT_HERO_CAPTION,
         },
       };
-      if (slotId === "hero-vid-1") {
-        setHeroVideoLinkDraft(uploadedUrl);
-      }
-      await persistHeroSlides(
-        nextRecord,
-        mediaType === "video"
-          ? "Đã tải Video Banner (tắt tiếng mặc định) lên trang chủ!"
-          : "Đã cập nhật ảnh Banner gốc lên trang chủ!"
-      );
+      await persistHeroSlides(nextRecord, "Đã cập nhật ảnh Banner gốc lên trang chủ!");
     } catch (err: any) {
-      toast.error(err?.message || "Lỗi upload file lên Banner");
+      toast.error(err?.message || "Lỗi upload ảnh Banner");
     } finally {
       setUploadingSlotId(null);
     }
   };
 
-  const handleSaveHeroVideoLink = async () => {
-    const raw = heroVideoLinkDraft.trim();
-    if (!raw) {
-      toast.error("Vui lòng dán link Video MP4 hoặc YouTube!");
-      return;
-    }
-    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    const nextRecord: Record<string, HeroSlide> = {
-      ...heroSlides,
-      "hero-vid-1": {
-        id: "hero-vid-1",
-        type: "video",
-        url: normalized,
-        caption: heroSlides["hero-vid-1"]?.caption || DEFAULT_HERO_CAPTION,
-      },
-    };
-    setHeroVideoLinkDraft(normalized);
-    await persistHeroSlides(nextRecord, "Đã lưu link Video Banner lên trang chủ!");
-  };
-
   const handleRemoveHeroSlot = async (slotId: string, label: string) => {
-    if (!window.confirm(`Gỡ nội dung khỏi "${label}"?`)) return;
+    if (!window.confirm(`Gỡ ảnh khỏi "${label}"?`)) return;
     const nextRecord = { ...heroSlides };
     delete nextRecord[slotId];
-    if (slotId === "hero-vid-1") {
-      setHeroVideoLinkDraft("");
-    }
-    await persistHeroSlides(nextRecord, `Đã gỡ nội dung khỏi ${label}.`);
+    await persistHeroSlides(nextRecord, `Đã gỡ ảnh khỏi ${label}.`);
   };
 
-  const handleCaptionChange = (slotId: string, mediaType: "image" | "video", value: string) => {
+  const handleCaptionChange = (slotId: string, value: string) => {
     setHeroSlides((prev) => ({
       ...prev,
       [slotId]: {
         id: slotId,
-        type: mediaType,
+        type: "image",
         url: prev[slotId]?.url || "",
         caption: value,
       },
     }));
   };
 
-  useEffect(() => {
-    void loadYearbook();
-  }, [loadYearbook]);
+  // --- Handlers cho Cột Video Hero (Phải 30%) ---
+  const resetHeroVideoForm = () => {
+    setHvEditingId(null);
+    setHvTitle("");
+    setHvUrl("");
+    setHvDuration("");
+    setHvThumbUrl("");
+  };
 
+  const handleSubmitHeroVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawUrl = hvUrl.trim();
+    const cleanTitle = hvTitle.trim();
+    if (!rawUrl) {
+      toast.error("Vui lòng dán link Google Drive (hoặc YouTube / MP4)!");
+      return;
+    }
+    if (!cleanTitle) {
+      toast.error("Vui lòng nhập tiêu đề ngắn cho video!");
+      return;
+    }
+    const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    const cleanThumb = hvThumbUrl.trim();
+    const cleanDur = hvDuration.trim();
+
+    if (hvEditingId) {
+      const nextList = heroVideos.map((item) =>
+        item.id === hvEditingId
+          ? {
+              ...item,
+              title: cleanTitle,
+              url: normalizedUrl,
+              thumbnailUrl: cleanThumb || undefined,
+              duration: cleanDur || undefined,
+            }
+          : item
+      );
+      await persistHeroVideos(nextList, "Đã cập nhật Video trên Banner trang chủ!");
+      resetHeroVideoForm();
+    } else {
+      const newItem: HeroReelVideo = {
+        id: `hv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: cleanTitle,
+        url: normalizedUrl,
+        ...(cleanThumb ? { thumbnailUrl: cleanThumb } : {}),
+        ...(cleanDur ? { duration: cleanDur } : {}),
+        createdAt: new Date().toISOString(),
+      };
+      const nextList = [...heroVideos, newItem];
+      await persistHeroVideos(nextList, "Đã thêm Video vào cột phải Banner trang chủ!");
+      resetHeroVideoForm();
+    }
+  };
+
+  const handleEditHeroVideo = (vid: HeroReelVideo) => {
+    setHvEditingId(vid.id);
+    setHvTitle(vid.title);
+    setHvUrl(vid.url);
+    setHvDuration(vid.duration || "");
+    setHvThumbUrl(vid.thumbnailUrl || "");
+  };
+
+  const handleMoveHeroVideo = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= heroVideos.length) return;
+    const next = [...heroVideos];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    await persistHeroVideos(next, "Đã đổi thứ tự hiển thị Video!");
+  };
+
+  const handleDeleteHeroVideo = async (vid: HeroReelVideo) => {
+    if (!window.confirm(`Xóa video "${vid.title}" khỏi cột Video Banner?`)) return;
+    const next = heroVideos.filter((v) => v.id !== vid.id);
+    if (hvEditingId === vid.id) resetHeroVideoForm();
+    await persistHeroVideos(next, "Đã gỡ video khỏi cột Video Banner.");
+  };
+
+  const handleUploadHvThumb = async (file: File) => {
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Ảnh thumbnail vượt quá 10MB.");
+      return;
+    }
+    setUploadingHvThumb(true);
+    try {
+      const url = await uploadImageDirect("hero-vid-thumb", file);
+      setHvThumbUrl(url);
+      toast.success("Đã tải ảnh thumbnail tùy chỉnh!");
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi tải ảnh thumbnail");
+    } finally {
+      setUploadingHvThumb(false);
+    }
+  };
+
+  const handleImportFromYearbookVideos = async () => {
+    if (videos.length === 0) return;
+    const imported: HeroReelVideo[] = videos.map((v, idx) => ({
+      id: `hv-imp-${idx + 1}-${Date.now()}`,
+      title: v.title,
+      url: v.url,
+      createdAt: v.createdAt || new Date().toISOString(),
+    }));
+    await persistHeroVideos(imported, `Đã đồng bộ ${imported.length} video từ Sổ Kỷ Yếu lên Banner!`);
+  };
+
+  // --- Handlers cho Link Drive & Video Sổ Kỷ Yếu bên dưới ---
   const handleSaveDriveUrl = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!driveUrl.trim()) {
@@ -402,7 +555,7 @@ export default function YearbookPanel() {
 
   const handleUploadVideoFile = async (file: File) => {
     if (file.size > 50 * 1024 * 1024) {
-      toast.error("Video lớn hơn 50MB. Hãy đăng lên YouTube (Không công khai) rồi dán link để phát siêu mượt!");
+      toast.error("Video lớn hơn 50MB. Hãy đăng lên Google Drive hoặc YouTube rồi dán link!");
       return;
     }
     setSavingVideo(true);
@@ -454,6 +607,8 @@ export default function YearbookPanel() {
   };
 
   const previewYtId = extractYouTubeId(videoUrl);
+  const hvDetectedDriveId = extractDriveFileId(hvUrl);
+  const hvDetectedYtId = extractYouTubeId(hvUrl);
 
   if (loading) {
     return (
@@ -465,34 +620,348 @@ export default function YearbookPanel() {
 
   return (
     <div className="space-y-6">
+      {/* Header giới thiệu trực quan bố cục 70/30 */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-        <h1 className="text-lg sm:text-xl font-black text-ueh flex items-center gap-2">
-          <BookOpen size={20} className="text-ueh-orange" />
-          <span>Quản lý Sổ Kỷ Yếu Họp Mặt 15 Năm</span>
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Cấu hình link Google Drive bộ ảnh gốc và gắn Video YouTube / MP4 hiển thị ngoài mục{" "}
-          <strong>Sổ Kỷ Yếu Họp Mặt 15 Năm</strong> trên trang chủ (chỉ Admin &amp; Ban Liên Lạc thao tác).
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-ueh flex items-center gap-2">
+              <BookOpen size={20} className="text-ueh-orange" />
+              <span>Quản lý Banner Hero &amp; Sổ Kỷ Yếu 15 Năm</span>
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Quản lý trực quan Banner đầu trang chủ chia 2 phần: <strong>Trái 70% (Slide ảnh)</strong> +{" "}
+              <strong>Phải 30% (Danh sách Video Google Drive cuộn dọc / mobile cuộn ngang)</strong>, và Sổ Kỷ Yếu 15 Năm.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-[11px] font-bold text-ueh">
+            <LayoutPanelLeft size={14} className="text-ueh-orange" />
+            <span>Bố cục Banner: 70% Slide Ảnh | 30% Video Reel</span>
+          </div>
+        </div>
       </div>
 
-      {/* 0. Slide Banner Lớn Trang Chủ (3 Ảnh + 1 Video tự động xoay vòng) */}
+      {/* MODULE 1: CỘT PHẢI BANNER HERO (30%) — DANH SÁCH VIDEO GOOGLE DRIVE */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 border border-orange-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ueh-orange mb-1">
+              Banner Hero • Cột Phải (30%) / Mobile Trượt Ngang
+            </div>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+              <Film size={17} className="text-ueh-orange" />
+              <span>Danh Sách Video Nổi Bật (Google Drive / YouTube)</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Dán link video Google Drive (nhớ bật chia sẻ <strong>“Bất kỳ ai có đường liên kết đều có thể xem”</strong>).
+              Hệ thống tự lấy thumbnail + tiêu đề ngắn; bấm vào sẽ mở hộp thoại phát video ngay.
+            </p>
+          </div>
+
+          {heroVideos.length === 0 && videos.length > 0 && (
+            <button
+              type="button"
+              disabled={savingHeroVideos}
+              onClick={() => void handleImportFromYearbookVideos()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-ueh/30 bg-blue-50 px-3.5 py-2 text-xs font-bold text-ueh hover:bg-blue-100 cursor-pointer disabled:opacity-50"
+            >
+              <Plus size={14} />
+              <span>Nhập nhanh {videos.length} video từ Sổ Kỷ Yếu</span>
+            </button>
+          )}
+        </div>
+
+        {/* Form thêm / sửa Video Hero */}
+        <form
+          onSubmit={handleSubmitHeroVideo}
+          className={`rounded-2xl border p-4 space-y-3.5 ${
+            hvEditingId
+              ? "border-amber-300 bg-amber-50/40"
+              : "border-slate-200 bg-slate-50/70"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-slate-800">
+              {hvEditingId ? "Đang chỉnh sửa Video" : "Thêm Video mới vào cột phải Banner"}
+            </span>
+            {hvEditingId && (
+              <button
+                type="button"
+                onClick={resetHeroVideoForm}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <X size={12} /> Hủy sửa
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-5">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Tiêu đề ngắn hiển thị trên thẻ *
+              </label>
+              <input
+                type="text"
+                required
+                value={hvTitle}
+                onChange={(e) => setHvTitle(e.target.value)}
+                placeholder="VD: Mở màn hội ngộ tại Cơ sở B UEH"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-ueh focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-5">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Link Google Drive (hoặc YouTube / MP4) *
+              </label>
+              <input
+                type="text"
+                required
+                value={hvUrl}
+                onChange={(e) => setHvUrl(e.target.value)}
+                placeholder="https://drive.google.com/file/d/.../view"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-ueh focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Thời lượng (tùy chọn)
+              </label>
+              <input
+                type="text"
+                value={hvDuration}
+                onChange={(e) => setHvDuration(e.target.value)}
+                placeholder="VD: 02:45"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-ueh focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Ảnh bìa tùy chỉnh (tùy chọn) + xem trước tự động */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-8">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Ảnh Thumbnail tùy chỉnh (bỏ trống sẽ tự lấy ảnh từ Google Drive / YouTube)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={hvThumbUrl}
+                  onChange={(e) => setHvThumbUrl(e.target.value)}
+                  placeholder="Tự động từ Google Drive hoặc dán URL / tải ảnh bìa riêng..."
+                  className="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 focus:border-ueh focus:outline-none"
+                />
+                <input
+                  ref={hvThumbInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleUploadHvThumb(f);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingHvThumb}
+                  onClick={() => hvThumbInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-ueh hover:text-ueh cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {uploadingHvThumb ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Upload size={13} />
+                  )}
+                  <span>Tải ảnh bìa</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="md:col-span-4 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingHeroVideos || uploadingHvThumb}
+                className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-ueh-orange hover:bg-orange-600 px-5 py-2.5 text-xs font-black text-white shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                {savingHeroVideos ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : hvEditingId ? (
+                  <Save size={14} />
+                ) : (
+                  <Plus size={14} />
+                )}
+                <span>
+                  {savingHeroVideos
+                    ? "Đang lưu..."
+                    : hvEditingId
+                      ? "Cập nhật Video"
+                      : "Thêm vào Banner Hero"}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Xem trước thumbnail tự nhận diện ngay khi dán link */}
+          {(hvDetectedDriveId || hvDetectedYtId || hvThumbUrl.trim()) && (
+            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2.5">
+              <div className="w-28 shrink-0">
+                <AdminVideoThumbPreview
+                  url={hvUrl}
+                  thumbnailUrl={hvThumbUrl}
+                  title={hvTitle || "Xem trước"}
+                />
+              </div>
+              <div className="text-xs min-w-0">
+                <p className="font-bold text-emerald-800">
+                  {hvDetectedDriveId
+                    ? `✓ Đã nhận diện Video Google Drive (ID: ${hvDetectedDriveId.slice(0, 14)}...)`
+                    : hvDetectedYtId
+                      ? `✓ Đã nhận diện Video YouTube (ID: ${hvDetectedYtId})`
+                      : "✓ Đã gắn ảnh bìa tùy chỉnh"}
+                </p>
+                <p className="text-[11px] text-emerald-700 mt-0.5">
+                  Thẻ sẽ hiển thị thumbnail này kèm tiêu đề <strong>{hvTitle || "(chưa nhập tiêu đề)"}</strong> ở cột bên phải Banner.
+                </p>
+              </div>
+            </div>
+          )}
+        </form>
+
+        {/* Danh sách Video Hero hiện tại (có nút sắp xếp ↑ ↓, Sửa, Xóa) */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              Video đang hiển thị ở cột phải Banner ({heroVideos.length})
+            </h3>
+            {heroVideos.length === 0 && (
+              <span className="text-[11px] text-amber-700 font-semibold">
+                Đang hiển thị tự động từ Video Kỷ yếu bên dưới ({videos.length} clip)
+              </span>
+            )}
+          </div>
+
+          {heroVideos.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-6 px-4 text-center text-xs text-slate-500">
+              Chưa có danh sách video riêng cho Banner Hero. Dán link Google Drive ở khung phía trên để thêm clip đầu tiên!
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {heroVideos.map((vid, idx) => {
+                const info = getVideoSourceInfo(vid.url);
+                return (
+                  <div
+                    key={vid.id}
+                    className={`flex items-center gap-3 rounded-2xl border p-2.5 transition-colors ${
+                      hvEditingId === vid.id
+                        ? "border-amber-400 bg-amber-50/50"
+                        : "border-slate-200 bg-white hover:border-ueh/40"
+                    }`}
+                  >
+                    <div className="w-28 sm:w-32 shrink-0">
+                      <AdminVideoThumbPreview
+                        url={vid.url}
+                        thumbnailUrl={vid.thumbnailUrl}
+                        title={vid.title}
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="rounded bg-ueh text-white px-1.5 py-0.2 text-[9px] font-black">
+                          #{idx + 1}
+                        </span>
+                        <span className="rounded bg-slate-100 text-slate-600 px-1.5 py-0.2 text-[9px] font-bold">
+                          {info.label}
+                        </span>
+                        {vid.duration && (
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            {vid.duration}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-extrabold text-slate-900 line-clamp-2 leading-snug">
+                        {vid.title}
+                      </p>
+                      <a
+                        href={vid.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-ueh hover:underline max-w-full truncate"
+                      >
+                        <ExternalLink size={10} className="shrink-0" />
+                        <span className="truncate">{vid.url}</span>
+                      </a>
+                    </div>
+
+                    <div className="flex flex-col gap-1 shrink-0">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0 || savingHeroVideos}
+                          onClick={() => void handleMoveHeroVideo(idx, -1)}
+                          className="rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          title="Đưa lên trên"
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === heroVideos.length - 1 || savingHeroVideos}
+                          onClick={() => void handleMoveHeroVideo(idx, 1)}
+                          className="rounded-lg border border-slate-200 bg-slate-50 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          title="Đưa xuống dưới"
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleEditHeroVideo(vid)}
+                          className="rounded-lg border border-blue-200 bg-blue-50 p-1 text-ueh hover:bg-blue-100 cursor-pointer"
+                          title="Chỉnh sửa"
+                        >
+                          <Edit3 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingHeroVideos}
+                          onClick={() => void handleDeleteHeroVideo(vid)}
+                          className="rounded-lg border border-rose-200 bg-rose-50 p-1 text-rose-600 hover:bg-rose-100 cursor-pointer disabled:opacity-40"
+                          title="Xóa video"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* MODULE 2: CỘT TRÁI BANNER HERO (70%) — SLIDE ẢNH BANNER */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ueh mb-1">
+              Banner Hero • Cột Trái (70%)
+            </div>
+            <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
               <ImageIcon size={16} className="text-ueh" />
-              <span>Slide Banner Lớn Trang Chủ (3 Ảnh + 1 Video tự động xoay vòng)</span>
+              <span>Slide Ảnh Banner Lớn (tối đa 4 ảnh gốc tự động chuyển slide)</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Upload tối đa 3 ảnh gốc (≤ 25MB/ảnh, giữ nguyên độ sắc nét) và 1 video (≤ 50MB, tắt tiếng mặc định).
-              Các mục đã tải lên sẽ tự động chuyển slide luân phiên ngay đầu trang chủ.
+              Upload tối đa 4 ảnh gốc sắc nét (≤ 25MB/ảnh). Tỷ lệ 3:2 chuẩn — chiều cao cột Video bên phải tự động khớp 100% với ảnh này.
             </p>
           </div>
           <button
             type="button"
             disabled={savingSlides || Boolean(uploadingSlotId)}
-            onClick={() => void persistHeroSlides(heroSlides, "Đã lưu chú thích & cấu hình Slide Banner!")}
+            onClick={() => void persistHeroSlides(heroSlides, "Đã lưu chú thích & cấu hình Slide Ảnh Banner!")}
             className="inline-flex items-center gap-1.5 rounded-xl bg-ueh px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-ueh-light disabled:opacity-50 cursor-pointer shrink-0"
           >
             {savingSlides ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} className="text-ueh-gold" />}
@@ -501,11 +970,10 @@ export default function YearbookPanel() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {HERO_SLOTS.map((slot) => {
+          {HERO_PHOTO_SLOTS.map((slot) => {
             const current = heroSlides[slot.id];
             const hasMedia = Boolean(current?.url?.trim());
             const isUploading = uploadingSlotId === slot.id;
-            const ytId = slot.type === "video" && hasMedia ? extractYouTubeId(current.url) : null;
 
             return (
               <div
@@ -514,11 +982,7 @@ export default function YearbookPanel() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white ${
-                        slot.type === "video" ? "bg-ueh-orange" : "bg-ueh"
-                      }`}
-                    >
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-black text-white bg-ueh">
                       {slot.slotIndex}
                     </span>
                     <div className="min-w-0">
@@ -540,31 +1004,12 @@ export default function YearbookPanel() {
                 {/* Khung xem trước 3:2 */}
                 <div className="relative aspect-[3/2] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900/5">
                   {hasMedia ? (
-                    slot.type === "image" ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={current.url}
-                          alt={slot.label}
-                          className="h-full w-full object-cover"
-                        />
-                      </>
-                    ) : ytId ? (
-                      <iframe
-                        src={`https://www.youtube.com/embed/${ytId}?mute=1&rel=0&modestbranding=1`}
-                        title={slot.label}
-                        allow="fullscreen; encrypted-media"
-                        className="h-full w-full border-0 bg-black"
-                      />
-                    ) : (
-                      <video
-                        src={current.url}
-                        muted
-                        controls
-                        playsInline
-                        className="h-full w-full object-cover bg-black"
-                      />
-                    )
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={current.url}
+                      alt={slot.label}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <button
                       type="button"
@@ -572,25 +1017,15 @@ export default function YearbookPanel() {
                       onClick={() => slotInputRefs.current[slot.id]?.click()}
                       className="flex h-full w-full flex-col items-center justify-center gap-2 text-slate-400 hover:bg-slate-100/80 hover:text-ueh transition-colors cursor-pointer"
                     >
-                      {slot.type === "video" ? <Video size={28} /> : <ImageIcon size={28} />}
-                      <span className="text-xs font-bold">
-                        {slot.type === "video" ? "Bấm để tải Video MP4 / MOV" : "Bấm để tải Ảnh gốc"}
-                      </span>
+                      <ImageIcon size={28} />
+                      <span className="text-xs font-bold">Bấm để tải Ảnh gốc</span>
                     </button>
-                  )}
-
-                  {slot.type === "video" && hasMedia && (
-                    <span className="pointer-events-none absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-sm">
-                      <VolumeX size={11} className="text-ueh-gold" /> Tắt tiếng mặc định
-                    </span>
                   )}
 
                   {isUploading && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/65 text-white backdrop-blur-xs">
                       <Loader2 size={24} className="animate-spin text-ueh-gold" />
-                      <span className="text-xs font-bold">
-                        {slot.type === "video" ? "Đang tải video lên Cloud..." : "Đang tải ảnh gốc lên Cloud..."}
-                      </span>
+                      <span className="text-xs font-bold">Đang tải ảnh gốc lên Cloud...</span>
                     </div>
                   )}
                 </div>
@@ -599,31 +1034,10 @@ export default function YearbookPanel() {
                 <input
                   type="text"
                   value={current?.caption ?? ""}
-                  onChange={(e) => handleCaptionChange(slot.id, slot.type, e.target.value)}
+                  onChange={(e) => handleCaptionChange(slot.id, e.target.value)}
                   placeholder={`Chú thích slide (mặc định: ${DEFAULT_HERO_CAPTION})`}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-ueh focus:outline-none"
                 />
-
-                {/* Tùy chọn dán link cho slot Video */}
-                {slot.type === "video" && (
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={heroVideoLinkDraft}
-                      onChange={(e) => setHeroVideoLinkDraft(e.target.value)}
-                      placeholder="Hoặc dán link MP4 / YouTube..."
-                      className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-ueh focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={savingSlides || isUploading}
-                      onClick={() => void handleSaveHeroVideoLink()}
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-ueh hover:text-ueh cursor-pointer disabled:opacity-50 shrink-0"
-                    >
-                      <Save size={12} /> Lưu link
-                    </button>
-                  </div>
-                )}
 
                 {/* Nút upload / thay thế / xóa */}
                 <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -632,11 +1046,11 @@ export default function YearbookPanel() {
                       slotInputRefs.current[slot.id] = el;
                     }}
                     type="file"
-                    accept={slot.type === "video" ? "video/mp4,video/webm,video/quicktime" : "image/*"}
+                    accept="image/*"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) void handleUploadHeroSlot(slot.id, slot.type, f);
+                      if (f) void handleUploadHeroSlot(slot.id, f);
                       e.target.value = "";
                     }}
                   />
@@ -644,27 +1058,19 @@ export default function YearbookPanel() {
                     type="button"
                     disabled={isUploading || savingSlides}
                     onClick={() => slotInputRefs.current[slot.id]?.click()}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer ${
-                      slot.type === "video"
-                        ? "bg-ueh-orange hover:bg-orange-600"
-                        : "bg-ueh hover:bg-ueh-light"
-                    }`}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-ueh hover:bg-ueh-light px-3 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     {isUploading ? (
                       <Loader2 size={13} className="animate-spin" />
                     ) : (
-                      <Upload size={13} className={slot.type === "video" ? "text-white" : "text-ueh-gold"} />
+                      <Upload size={13} className="text-ueh-gold" />
                     )}
                     <span>
                       {isUploading
                         ? "Đang tải lên..."
                         : hasMedia
-                          ? slot.type === "video"
-                            ? "Đổi Video khác"
-                            : "Đổi Ảnh khác"
-                          : slot.type === "video"
-                            ? "Tải Video lên (MP4/MOV)"
-                            : "Tải Ảnh gốc lên"}
+                          ? "Đổi Ảnh khác"
+                          : "Tải Ảnh gốc lên"}
                     </span>
                   </button>
 
@@ -686,7 +1092,7 @@ export default function YearbookPanel() {
         </div>
       </div>
 
-      {/* 1. Link Google Drive Bộ Ảnh Gốc */}
+      {/* MODULE 3: Link Google Drive Bộ Ảnh Gốc */}
       <form
         onSubmit={handleSaveDriveUrl}
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-3"
@@ -727,7 +1133,7 @@ export default function YearbookPanel() {
         </div>
       </form>
 
-      {/* 2. Gắn Video Kỷ Niệm (YouTube / Drive / MP4) */}
+      {/* MODULE 4: Gắn Video Sổ Kỷ Yếu 15 Năm (Section bên dưới trang chủ) */}
       <form
         onSubmit={handleAddVideoLink}
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4"
@@ -735,10 +1141,10 @@ export default function YearbookPanel() {
         <div>
           <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
             <Film size={16} className="text-ueh" />
-            <span>Thêm Thước Phim Kỷ Niệm (YouTube / Google Drive / MP4)</span>
+            <span>Thêm Video vào Sổ Kỷ Yếu 15 Năm (Mục #event bên dưới trang chủ)</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Khi dựng xong video ảnh kỷ niệm 15 năm, dán link YouTube vào đây là hiển thị ngay 16:9 sắc nét trên trang chủ.
+            Video hiển thị toàn khung 16:9 tại mục Sổ Kỷ Yếu Họp Mặt 15 Năm bên dưới trang chủ.
           </p>
         </div>
 
@@ -761,7 +1167,7 @@ export default function YearbookPanel() {
               type="text"
               value={videoUrl}
               onChange={(e) => setVideoUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
+              placeholder="https://www.youtube.com/watch?v=... hoặc https://drive.google.com/file/d/..."
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-ueh focus:outline-none"
             />
           </div>
@@ -778,7 +1184,7 @@ export default function YearbookPanel() {
             <div className="text-xs">
               <p className="font-bold text-emerald-800">✓ Đã nhận diện Video YouTube hợp lệ (ID: {previewYtId})</p>
               <p className="text-[11px] text-emerald-700 mt-0.5">
-                Bấm nút <strong>Thêm Video lên Kỷ yếu</strong> để hiển thị công khai ngay trên trang chủ.
+                Bấm nút <strong>Lưu &amp; Hiển Thị Video</strong> để hiển thị công khai ngay trên trang chủ.
               </p>
             </div>
           </div>
@@ -829,7 +1235,7 @@ export default function YearbookPanel() {
         </div>
       </form>
 
-      {/* 3. Danh sách Video đang hiển thị trên Trang chủ */}
+      {/* Danh sách Video Sổ Kỷ Yếu đang hiển thị */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
         <h2 className="text-sm font-black text-slate-900">
           Video đang hiển thị trên Sổ Kỷ Yếu ({videos.length})
@@ -837,7 +1243,7 @@ export default function YearbookPanel() {
 
         {videos.length === 0 ? (
           <p className="text-xs text-slate-500 py-4 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200">
-            Chưa có video nào được gắn. Khi nào có link YouTube bạn chỉ cần dán ở khung trên là xong!
+            Chưa có video nào được gắn trong mục Sổ Kỷ Yếu bên dưới.
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

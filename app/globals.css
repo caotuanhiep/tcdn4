@@ -40,6 +40,27 @@ body {
   scrollbar-width: none;  /* Firefox */
 }
 
+/* Sleek vertical scrollbar for Hero Video Reel (Desktop) */
+.hero-video-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 168, 0, 0.45) rgba(255, 255, 255, 0.06);
+}
+.hero-video-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.hero-video-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 9999px;
+}
+.hero-video-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 168, 0, 0.45);
+  border-radius: 9999px;
+}
+.hero-video-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 168, 0, 0.8);
+}
+
 @keyframes timeline-runner {
   0% {
     top: 14px;

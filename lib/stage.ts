@@ -654,6 +654,82 @@ export function extractYouTubeId(url: string): string | null {
   return null;
 }
 
+/** Extract Google Drive File ID from share / preview / open / uc links */
+export function extractDriveFileId(url: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/open\?(?:[^#]*&)?id=([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/uc\?(?:[^#]*&)?id=([a-zA-Z0-9_-]{10,})/,
+    /drive\.google\.com\/thumbnail\?(?:[^#]*&)?id=([a-zA-Z0-9_-]{10,})/,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+/** Trả về danh sách URL thumbnail ứng viên (ưu tiên custom -> Drive -> YouTube) để fallback mượt */
+export function getVideoThumbnailCandidates(
+  url: string,
+  customThumbnailUrl?: string | null
+): string[] {
+  const candidates: string[] = [];
+  const custom = (customThumbnailUrl || "").trim();
+  if (custom) candidates.push(custom);
+
+  const ytId = extractYouTubeId(url);
+  if (ytId) {
+    candidates.push(`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`);
+    candidates.push(`https://i.ytimg.com/vi/${ytId}/mqdefault.jpg`);
+    return candidates;
+  }
+
+  const driveId = extractDriveFileId(url);
+  if (driveId) {
+    candidates.push(`https://drive.google.com/thumbnail?id=${driveId}&sz=w640`);
+    candidates.push(`https://lh3.googleusercontent.com/d/${driveId}=w640`);
+    return candidates;
+  }
+
+  return candidates;
+}
+
+export function getVideoSourceInfo(url: string): {
+  kind: "gdrive" | "youtube" | "mp4";
+  label: string;
+  embedUrl: string;
+  driveId?: string;
+  ytId?: string;
+} {
+  const driveId = extractDriveFileId(url);
+  if (driveId) {
+    return {
+      kind: "gdrive",
+      label: "Google Drive",
+      embedUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+      driveId,
+    };
+  }
+  const ytId = extractYouTubeId(url);
+  if (ytId) {
+    return {
+      kind: "youtube",
+      label: "YouTube",
+      embedUrl: `https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`,
+      ytId,
+    };
+  }
+  return {
+    kind: "mp4",
+    label: "Video",
+    embedUrl: url,
+  };
+}
+
 /** Check if a birthday string (YYYY-MM-DD or DD/MM or DD/MM/YYYY) falls in December */
 export function isDecemberBirthday(birthday?: string | null): { match: boolean; label: string } {
   if (!birthday) return { match: false, label: "" };

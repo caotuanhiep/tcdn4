@@ -28,10 +28,20 @@ export interface HeroBannerSlide {
   caption?: string;
 }
 
+export interface HeroReelVideo {
+  id: string;
+  title: string;
+  url: string;
+  thumbnailUrl?: string;
+  duration?: string;
+  createdAt?: string;
+}
+
 export interface YearbookConfig {
   driveUrl: string;
   heroBannerUrl?: string;
   heroSlides?: HeroBannerSlide[];
+  heroVideos?: HeroReelVideo[];
   videos: YearbookVideoItem[];
   updatedAt?: string;
 }
@@ -42,8 +52,38 @@ const DEFAULT_YEARBOOK: YearbookConfig = {
   driveUrl: DEFAULT_REUNION_DRIVE_URL,
   heroBannerUrl: "",
   heroSlides: [],
+  heroVideos: [],
   videos: [],
 };
+
+function normalizeHeroVideos(raw: unknown): HeroReelVideo[] {
+  const cleaned: HeroReelVideo[] = [];
+  const seenIds = new Set<string>();
+  if (!Array.isArray(raw)) return cleaned;
+
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const url = String((item as any).url || "").trim();
+    if (!url) continue;
+    const rawId = String((item as any).id || "").trim();
+    const id = rawId || `hv-${cleaned.length + 1}-${Date.now()}`;
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    const title = String((item as any).title || "").trim() || `Video kỷ niệm #${cleaned.length + 1}`;
+    const thumbnailUrl = String((item as any).thumbnailUrl || "").trim();
+    const duration = String((item as any).duration || "").trim();
+    const createdAt = String((item as any).createdAt || "").trim();
+    cleaned.push({
+      id,
+      title,
+      url,
+      ...(thumbnailUrl ? { thumbnailUrl } : {}),
+      ...(duration ? { duration } : {}),
+      ...(createdAt ? { createdAt } : {}),
+    });
+  }
+  return cleaned;
+}
 
 function normalizeHeroSlides(raw: unknown, fallbackBannerUrl?: string): HeroBannerSlide[] {
   const cleaned: HeroBannerSlide[] = [];
@@ -84,11 +124,13 @@ function normalizeHeroSlides(raw: unknown, fallbackBannerUrl?: string): HeroBann
 function parseYearbookConfig(parsed: any): YearbookConfig {
   const heroBannerUrl = typeof parsed?.heroBannerUrl === "string" ? parsed.heroBannerUrl.trim() : "";
   const heroSlides = normalizeHeroSlides(parsed?.heroSlides, heroBannerUrl);
+  const heroVideos = normalizeHeroVideos(parsed?.heroVideos);
   const firstImage = heroSlides.find((s) => s.type === "image");
   return {
     driveUrl: String(parsed?.driveUrl || DEFAULT_REUNION_DRIVE_URL).trim() || DEFAULT_REUNION_DRIVE_URL,
     heroBannerUrl: firstImage?.url || heroBannerUrl,
     heroSlides,
+    heroVideos,
     videos: Array.isArray(parsed?.videos) ? parsed.videos : [],
     updatedAt: parsed?.updatedAt,
   };
@@ -392,6 +434,10 @@ export async function PUT(req: NextRequest) {
     const nextHeroSlides = hasIncomingSlides
       ? normalizeHeroSlides(body.heroSlides)
       : normalizeHeroSlides(current.heroSlides, current.heroBannerUrl);
+    const hasIncomingHeroVideos = Array.isArray(body?.heroVideos);
+    const nextHeroVideos = hasIncomingHeroVideos
+      ? normalizeHeroVideos(body.heroVideos)
+      : normalizeHeroVideos(current.heroVideos);
     const firstImageSlide = nextHeroSlides.find((s) => s.type === "image");
 
     const next: YearbookConfig = {
@@ -406,6 +452,7 @@ export async function PUT(req: NextRequest) {
             ? body.heroBannerUrl.trim()
             : current.heroBannerUrl || "",
       heroSlides: nextHeroSlides,
+      heroVideos: nextHeroVideos,
       videos: Array.isArray(body?.videos) ? body.videos : current.videos,
       updatedAt: new Date().toISOString(),
     };
