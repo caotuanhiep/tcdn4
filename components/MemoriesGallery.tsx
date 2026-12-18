@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { 
   Camera, 
   Upload, 
@@ -443,7 +444,17 @@ export default function MemoriesGallery() {
     });
   }, [currentDisplayPhotos]);
 
+  // Trạng thái vuốt chuyển ảnh trên Mobile & bật/tắt khung bình luận mobile trong Lightbox
+  const lightboxTouchStartX = useRef<number | null>(null);
+  const lightboxTouchStartY = useRef<number | null>(null);
+  const [showMobileInfo, setShowMobileInfo] = useState(false);
+
   // Lightbox navigation
+  const activePhotoIndex = useMemo(() => {
+    if (!activePhoto) return -1;
+    return sortedPhotos.findIndex((p) => p.id === activePhoto.id);
+  }, [activePhoto, sortedPhotos]);
+
   const handleNextPhoto = useCallback(() => {
     if (!activePhoto || sortedPhotos.length <= 1) return;
     const currentIndex = sortedPhotos.findIndex((p) => p.id === activePhoto.id);
@@ -462,6 +473,33 @@ export default function MemoriesGallery() {
     }
   }, [activePhoto, sortedPhotos]);
 
+  // Preload ảnh kế tiếp & ảnh trước đó để chuyển ảnh tức thì (0ms)
+  useEffect(() => {
+    if (!activePhoto || sortedPhotos.length <= 1) return;
+    const idx = sortedPhotos.findIndex((p) => p.id === activePhoto.id);
+    if (idx === -1) return;
+    const nextPhoto = sortedPhotos[(idx + 1) % sortedPhotos.length];
+    const prevPhoto = sortedPhotos[(idx - 1 + sortedPhotos.length) % sortedPhotos.length];
+    if (nextPhoto?.imgSrc) {
+      const img = new window.Image();
+      img.src = nextPhoto.imgSrc;
+    }
+    if (prevPhoto?.imgSrc) {
+      const img = new window.Image();
+      img.src = prevPhoto.imgSrc;
+    }
+  }, [activePhoto, sortedPhotos]);
+
+  // Khóa cuộn nền của body khi mở Lightbox hoặc Upload Modal (đặc biệt quan trọng trên Mobile)
+  useEffect(() => {
+    if (!activePhoto && !isUploadOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [activePhoto, isUploadOpen]);
+
   // Phím mũi tên & Esc khi xem ảnh
   useEffect(() => {
     if (!activePhoto) return;
@@ -479,6 +517,7 @@ export default function MemoriesGallery() {
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActivePhoto(null);
+        setShowMobileInfo(false);
       }
     };
 
@@ -1102,195 +1141,307 @@ export default function MemoriesGallery() {
 
       {/* =========================================================================
           MODAL XEM CHI TIẾT ẢNH & BÌNH LUẬN (LIGHTBOX)
+          Dùng createPortal ra document.body (z-[9999]) để thoát khỏi content-visibility: auto
+          và luôn mở trình xem ảnh toàn màn hình riêng biệt trên cả Mobile lẫn Desktop
           ========================================================================= */}
-      {activePhoto && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-1 sm:p-3 md:p-6 backdrop-blur-md animate-in fade-in duration-150"
-          onClick={() => setActivePhoto(null)}
-        >
+      {typeof document !== "undefined" &&
+        activePhoto &&
+        createPortal(
           <div
-            className="relative flex h-[96vh] md:h-[90vh] w-full max-w-[98vw] xl:max-w-[1450px] 2xl:max-w-[1600px] flex-col overflow-hidden rounded-2xl sm:rounded-3xl bg-slate-900 text-white shadow-2xl md:flex-row"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={activePhoto.title || "Xem ảnh kỷ niệm"}
+            className="fixed inset-0 z-[9999] flex h-[100dvh] w-screen items-center justify-center bg-black/95 md:p-4 lg:p-6 backdrop-blur-md animate-in fade-in duration-150"
+            onClick={() => {
+              setActivePhoto(null);
+              setShowMobileInfo(false);
+            }}
           >
-            <button
-              onClick={() => setActivePhoto(null)}
-              className="absolute right-3.5 top-3.5 z-20 rounded-full bg-black/60 p-2 text-white hover:bg-black/90 transition-colors"
-              aria-label="Đóng"
-            >
-              <X size={18} />
-            </button>
-
-            {/* Khung ảnh to */}
             <div
-              onClick={handleNextPhoto}
-              className="relative flex flex-1 h-[58vh] xs:h-[62vh] md:h-full items-center justify-center bg-black p-1 sm:p-3 md:p-6 cursor-pointer select-none group overflow-hidden"
-              title="Click vào ảnh để chuyển ảnh kế tiếp (hoặc dùng phím mũi tên ◀ ▶)"
+              className="relative flex h-full w-full md:h-[92dvh] md:max-w-[1520px] flex-col overflow-hidden bg-black md:rounded-3xl md:bg-slate-900 md:border md:border-white/10 text-white shadow-2xl md:flex-row"
+              onClick={(e) => e.stopPropagation()}
             >
-              {sortedPhotos.length > 1 && (
+              {/* THANH TRÊN CÙNG CHO MOBILE (Trình xem ảnh toàn màn hình riêng biệt) */}
+              <div className="flex md:hidden items-center justify-between gap-2 border-b border-white/10 bg-black/90 px-3 py-2.5 shrink-0 z-30">
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-extrabold text-white tabular-nums">
+                    {Math.max(1, activePhotoIndex + 1)} / {Math.max(1, sortedPhotos.length)}
+                  </span>
+                  <span className="truncate text-xs font-bold text-slate-200">
+                    {activePhoto.album || activePhoto.title || "Ảnh kỷ niệm"}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handlePrevPhoto();
+                  onClick={() => {
+                    setActivePhoto(null);
+                    setShowMobileInfo(false);
                   }}
-                  className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md transition-all hover:scale-110 shadow-lg border border-white/20"
-                  title="Ảnh trước đó (Phím ◀)"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white active:bg-white/25"
+                  aria-label="Đóng trình xem ảnh"
                 >
-                  <ChevronLeft size={22} />
+                  <X size={18} />
                 </button>
-              )}
-
-              {sortedPhotos.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleNextPhoto();
-                  }}
-                  className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md transition-all hover:scale-110 shadow-lg border border-white/20"
-                  title="Ảnh kế tiếp (Phím ▶ hoặc Click vào ảnh)"
-                >
-                  <ChevronRight size={22} />
-                </button>
-              )}
-
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={activePhoto.imgSrc || "/images/ueh-group.jpg"}
-                alt={activePhoto.title || "Ảnh kỷ niệm"}
-                className="h-full w-full max-h-[56vh] xs:max-h-[60vh] md:max-h-[85vh] object-contain rounded-xl shadow-2xl transition-all duration-200"
-              />
-
-              {/* Badge số thứ tự ảnh */}
-              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md border border-white/20 shadow-md pointer-events-none">
-                <span>
-                  Ảnh {Math.max(1, sortedPhotos.findIndex((p) => p.id === activePhoto.id) + 1)} / {Math.max(1, sortedPhotos.length)}
-                </span>
-                <span className="text-slate-400 hidden sm:inline">• Click ảnh hoặc bấm phím ◀ ▶</span>
               </div>
-            </div>
 
-            {/* Cột bình luận và thông tin */}
-            <div className="flex flex-1 md:flex-initial w-full md:w-80 lg:w-96 flex-col justify-between border-t md:border-t-0 md:border-l border-white/10 bg-slate-900/95 p-3.5 sm:p-5 overflow-y-auto">
-              <div>
-                <div className="flex items-start justify-between gap-2 pr-10">
-                  <div>
-                    <h3 className="text-base sm:text-lg font-black text-white leading-tight">
-                      {activePhoto.title || "Ảnh kỷ niệm"}
-                    </h3>
-                    <p className="mt-1 text-xs text-sky-300 font-semibold flex items-center gap-1.5">
-                      <User size={12} /> {activePhoto.uploader || "Thành viên TCDN4"}
-                      {activePhoto.uploaderClass && (
-                        <span className="rounded bg-blue-900/80 px-1.5 py-0.2 text-[10px] text-sky-200 border border-blue-500/30">
-                          {activePhoto.uploaderClass}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {activePhoto.album ? `Bộ ảnh: ${activePhoto.album}` : ""}
-                    </p>
+              {/* Nút đóng góc trên phải cho Desktop */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePhoto(null);
+                  setShowMobileInfo(false);
+                }}
+                className="hidden md:flex absolute right-3.5 top-3.5 z-40 h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/90 border border-white/15 transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X size={18} />
+              </button>
+
+              {/* KHUNG ẢNH CHÍNH (Toàn bộ không gian trống, hỗ trợ vuốt trái/phải + nút ◀ ▶ + click) */}
+              <div
+                onClick={() => {
+                  if (sortedPhotos.length > 1) handleNextPhoto();
+                }}
+                onTouchStart={(e) => {
+                  lightboxTouchStartX.current = e.touches[0]?.clientX ?? null;
+                  lightboxTouchStartY.current = e.touches[0]?.clientY ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  if (lightboxTouchStartX.current === null || sortedPhotos.length <= 1) return;
+                  const endX = e.changedTouches[0]?.clientX ?? lightboxTouchStartX.current;
+                  const endY = e.changedTouches[0]?.clientY ?? (lightboxTouchStartY.current ?? 0);
+                  const deltaX = endX - lightboxTouchStartX.current;
+                  const deltaY = endY - (lightboxTouchStartY.current ?? endY);
+                  lightboxTouchStartX.current = null;
+                  lightboxTouchStartY.current = null;
+                  if (Math.abs(deltaX) > 40 && Math.abs(deltaX) > Math.abs(deltaY)) {
+                    if (deltaX < 0) handleNextPhoto();
+                    else handlePrevPhoto();
+                  }
+                }}
+                className="relative flex flex-1 min-h-0 min-w-0 items-center justify-center bg-black p-2 sm:p-4 md:p-6 cursor-pointer select-none overflow-hidden"
+                title="Click ảnh hoặc dùng phím mũi tên ◀ ▶ để lướt ảnh"
+              >
+                {sortedPhotos.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePrevPhoto();
+                    }}
+                    className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-30 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/65 hover:bg-ueh text-white backdrop-blur-md transition-all hover:scale-105 active:scale-95 shadow-lg border border-white/25 cursor-pointer"
+                    aria-label="Ảnh trước đó"
+                    title="Ảnh trước đó (Phím ◀)"
+                  >
+                    <ChevronLeft size={24} />
+                  </button>
+                )}
+
+                {sortedPhotos.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNextPhoto();
+                    }}
+                    className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/65 hover:bg-ueh text-white backdrop-blur-md transition-all hover:scale-105 active:scale-95 shadow-lg border border-white/25 cursor-pointer"
+                    aria-label="Ảnh kế tiếp"
+                    title="Ảnh kế tiếp (Phím ▶)"
+                  >
+                    <ChevronRight size={24} />
+                  </button>
+                )}
+
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  key={activePhoto.id}
+                  src={activePhoto.imgSrc || "/images/ueh-group.jpg"}
+                  alt={activePhoto.title || "Ảnh kỷ niệm"}
+                  decoding="async"
+                  className="max-h-full max-w-full h-auto w-auto object-contain rounded-lg md:rounded-xl shadow-2xl"
+                />
+
+                {/* Badge số thứ tự ảnh trên Desktop */}
+                <div className="hidden md:flex absolute bottom-3 left-1/2 -translate-x-1/2 z-30 items-center gap-2 rounded-full bg-black/75 px-3.5 py-1.5 text-[11px] font-bold text-white backdrop-blur-md border border-white/20 shadow-md pointer-events-none">
+                  <span className="tabular-nums">
+                    Ảnh {Math.max(1, activePhotoIndex + 1)} / {Math.max(1, sortedPhotos.length)}
+                  </span>
+                  <span className="text-slate-400">• Click ảnh hoặc bấm phím ◀ ▶</span>
+                </div>
+              </div>
+
+              {/* THANH TƯƠNG TÁC GỌN Ở ĐÁY TRÊN MOBILE (Giữ ảnh chiếm >80% màn hình) */}
+              <div className="flex md:hidden items-center justify-between gap-2 border-t border-white/10 bg-slate-950/95 px-3 py-2.5 shrink-0 z-30">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-white">
+                    {activePhoto.title || "Ảnh kỷ niệm"}
+                  </p>
+                  <p className="truncate text-[10px] text-sky-300">
+                    {activePhoto.uploader || "Thành viên TCDN4"}
+                    {sortedPhotos.length > 1 ? " • Vuốt trái/phải để xem tiếp" : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => handleToggleLike(activePhoto.id, e)}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
+                      likedPhotoIds.includes(activePhoto.id)
+                        ? "bg-rose-500 text-white"
+                        : "bg-white/15 text-slate-200"
+                    }`}
+                  >
+                    <Heart size={13} className={likedPhotoIds.includes(activePhoto.id) ? "fill-white" : ""} />
+                    <span>{typeof activePhoto.likes === "number" ? activePhoto.likes : 0}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileInfo((v) => !v)}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold ${
+                      showMobileInfo ? "bg-ueh text-white" : "bg-white/15 text-slate-200"
+                    }`}
+                  >
+                    <MessageSquare size={13} />
+                    <span>{(activePhoto.comments || []).length}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* CỘT THÔNG TIN & BÌNH LUẬN (Luôn hiện bên phải trên Desktop; dạng ngăn kéo mở khi bấm trên Mobile) */}
+              <div
+                className={`${
+                  showMobileInfo
+                    ? "flex max-h-[52dvh] border-t border-white/15"
+                    : "hidden md:flex"
+                } w-full md:w-80 lg:w-96 md:h-full md:max-h-none flex-col justify-between md:border-t-0 md:border-l border-white/10 bg-slate-900 p-4 sm:p-5 overflow-y-auto shrink-0 z-30`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2 md:pr-10">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-black text-white leading-tight break-words">
+                        {activePhoto.title || "Ảnh kỷ niệm"}
+                      </h3>
+                      <p className="mt-1 text-xs text-sky-300 font-semibold flex items-center gap-1.5 flex-wrap">
+                        <User size={12} /> {activePhoto.uploader || "Thành viên TCDN4"}
+                        {activePhoto.uploaderClass && (
+                          <span className="rounded bg-blue-900/80 px-1.5 py-0.2 text-[10px] text-sky-200 border border-blue-500/30">
+                            {activePhoto.uploaderClass}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {activePhoto.album ? `Bộ ảnh: ${activePhoto.album}` : ""}
+                      </p>
+                    </div>
+
+                    {/* CHỈ ADMIN MỚI THẤY VÀ THAO TÁC NÚT GHIM ĐẦU TRONG LIGHTBOX */}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleTogglePin(activePhoto.id, e)}
+                        className={`shrink-0 flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                          activePhoto.isPinned
+                            ? "bg-amber-400 text-slate-950 shadow-xs"
+                            : "bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white"
+                        }`}
+                      >
+                        <Pin size={12} className={activePhoto.isPinned ? "fill-slate-950" : ""} />
+                        <span>{activePhoto.isPinned ? "Đã ghim" : "Ghim đầu"}</span>
+                      </button>
+                    )}
                   </div>
 
-                  {/* CHỈ ADMIN MỚI THẤY VÀ THAO TÁC NÚT GHIM ĐẦU TRONG LIGHTBOX */}
-                  {isAdmin && (
+                  {activePhoto.caption && (
+                    <p className="mt-2.5 rounded-xl bg-white/5 p-2.5 text-xs text-slate-300 leading-relaxed border border-white/10 font-normal">
+                      {activePhoto.caption}
+                    </p>
+                  )}
+
+                  {/* Nút Like & Xóa */}
+                  <div className="mt-3 flex items-center justify-between border-b border-white/10 pb-3">
                     <button
-                      onClick={(e) => handleTogglePin(activePhoto.id, e)}
-                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                        activePhoto.isPinned
-                          ? "bg-amber-400 text-slate-950 shadow-xs"
+                      type="button"
+                      onClick={(e) => handleToggleLike(activePhoto.id, e)}
+                      className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                        likedPhotoIds.includes(activePhoto.id)
+                          ? "bg-rose-500 text-white shadow-xs"
                           : "bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white"
                       }`}
                     >
-                      <Pin size={12} className={activePhoto.isPinned ? "fill-slate-950" : ""} />
-                      <span>{activePhoto.isPinned ? "Đã ghim" : "Ghim đầu"}</span>
+                      <Heart size={14} className={likedPhotoIds.includes(activePhoto.id) ? "fill-white" : ""} />
+                      <span>{typeof activePhoto.likes === "number" ? activePhoto.likes : 0} Thích</span>
                     </button>
-                  )}
-                </div>
 
-                {activePhoto.caption && (
-                  <p className="mt-2.5 rounded-xl bg-white/5 p-2.5 text-xs text-slate-300 leading-relaxed border border-white/10 font-normal">
-                    {activePhoto.caption}
-                  </p>
-                )}
-
-                {/* Nút Like & Xóa */}
-                <div className="mt-3 flex items-center justify-between border-b border-white/10 pb-3">
-                  <button
-                    onClick={(e) => handleToggleLike(activePhoto.id, e)}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                      likedPhotoIds.includes(activePhoto.id)
-                        ? "bg-rose-500 text-white shadow-xs"
-                        : "bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white"
-                    }`}
-                  >
-                    <Heart size={14} className={likedPhotoIds.includes(activePhoto.id) ? "fill-white" : ""} />
-                    <span>{typeof activePhoto.likes === "number" ? activePhoto.likes : 0} Thích</span>
-                  </button>
-
-                  <button
-                    onClick={(e) => handleDeletePhoto(activePhoto.id, e)}
-                    className="flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300 p-1"
-                    title="Xóa ảnh này"
-                  >
-                    <Trash2 size={13} /> Xóa ảnh
-                  </button>
-                </div>
-
-                {/* Danh sách bình luận */}
-                <div className="mt-3">
-                  <div className="text-xs font-bold text-slate-400 mb-2 flex items-center gap-1">
-                    <MessageSquare size={13} /> Bình luận ({(activePhoto.comments || []).length})
-                  </div>
-                  <div className="max-h-40 overflow-y-auto space-y-2 no-scrollbar pr-1">
-                    {(!activePhoto.comments || activePhoto.comments.length === 0) ? (
-                      <p className="text-[11px] text-slate-500 italic py-2">
-                        Chưa có bình luận nào. Hãy để lại lời nhắn đầu tiên!
-                      </p>
-                    ) : (
-                      activePhoto.comments.map((c) => (
-                        <div key={c.id} className="rounded-xl bg-white/5 p-2 text-xs border border-white/5">
-                          <div className="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
-                            <strong className="text-sky-300">{c.author || "Thành viên"}</strong>
-                            <span>{c.createdAt}</span>
-                          </div>
-                          <p className="text-slate-200">{c.content}</p>
-                        </div>
-                      ))
+                    {(isAdmin || (user && activePhoto.uploader && profile?.full_name === activePhoto.uploader)) && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeletePhoto(activePhoto.id, e)}
+                        className="flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
+                        title="Xóa ảnh này"
+                      >
+                        <Trash2 size={13} /> Xóa ảnh
+                      </button>
                     )}
                   </div>
-                </div>
-              </div>
 
-              {/* Form bình luận */}
-              <form onSubmit={handleAddComment} className="mt-3 flex gap-1.5 pt-2 border-t border-white/10">
-                <input
-                  type="text"
-                  placeholder="Viết cảm nghĩ về bức ảnh..."
-                  value={commentInput}
-                  onChange={(e) => setCommentInput(e.target.value)}
-                  className="flex-1 rounded-xl border border-white/20 bg-black/40 px-3 py-2 text-xs text-white placeholder-slate-400 focus:border-sky-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!commentInput.trim()}
-                  className="rounded-xl bg-ueh px-3.5 py-2 text-xs font-bold text-white hover:bg-ueh-light disabled:opacity-40 transition-colors"
-                >
-                  <Send size={14} />
-                </button>
-              </form>
+                  {/* Danh sách bình luận */}
+                  <div className="mt-3">
+                    <div className="text-xs font-bold text-slate-400 mb-2 flex items-center gap-1">
+                      <MessageSquare size={13} /> Bình luận ({(activePhoto.comments || []).length})
+                    </div>
+                    <div className="max-h-36 md:max-h-56 overflow-y-auto space-y-2 no-scrollbar pr-1">
+                      {!activePhoto.comments || activePhoto.comments.length === 0 ? (
+                        <p className="text-[11px] text-slate-500 italic py-2">
+                          Chưa có bình luận nào. Hãy để lại lời nhắn đầu tiên!
+                        </p>
+                      ) : (
+                        activePhoto.comments.map((c) => (
+                          <div key={c.id} className="rounded-xl bg-white/5 p-2 text-xs border border-white/5">
+                            <div className="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                              <strong className="text-sky-300">{c.author || "Thành viên"}</strong>
+                              <span>{c.createdAt}</span>
+                            </div>
+                            <p className="text-slate-200">{c.content}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Form bình luận */}
+                <form onSubmit={handleAddComment} className="mt-3 flex gap-1.5 pt-2 border-t border-white/10">
+                  <input
+                    type="text"
+                    placeholder="Viết cảm nghĩ về bức ảnh..."
+                    value={commentInput}
+                    onChange={(e) => setCommentInput(e.target.value)}
+                    className="flex-1 rounded-xl border border-white/20 bg-black/40 px-3 py-2 text-xs text-white placeholder-slate-400 focus:border-sky-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!commentInput.trim()}
+                    className="rounded-xl bg-ueh px-3.5 py-2 text-xs font-bold text-white hover:bg-ueh-light disabled:opacity-40 transition-colors cursor-pointer"
+                  >
+                    <Send size={14} />
+                  </button>
+                </form>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* =========================================================================
-          MODAL UPLOAD NHIỀU ẢNH
+          MODAL UPLOAD NHIỀU ẢNH — Portal ra document.body (z-[9999])
           ========================================================================= */}
-      {isUploadOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto"
-          onClick={() => setIsUploadOpen(false)}
-        >
+      {typeof document !== "undefined" &&
+        isUploadOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm animate-in fade-in duration-150 overflow-y-auto"
+            onClick={() => setIsUploadOpen(false)}
+          >
           <div
             className="relative my-8 w-full max-w-2xl rounded-3xl bg-white p-5 sm:p-7 shadow-2xl text-slate-900"
             onClick={(e) => e.stopPropagation()}
@@ -1586,8 +1737,9 @@ export default function MemoriesGallery() {
             </form>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
     </section>
   );

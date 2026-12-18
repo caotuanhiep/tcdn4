@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronLeft,
@@ -29,6 +30,7 @@ const REUNION_DRIVE_URL =
   "https://drive.google.com/drive/folders/1YTqU2QTtq-_DpoZcILfS7rzNLC9-Wo8l?usp=sharing";
 const DEFAULT_HERO_CAPTION = "Hội ngộ 15 Năm TCDN4 • UEH Cơ sở B (12/12/2026)";
 const IMAGE_SLIDE_INTERVAL_MS = 4500;
+const HERO_YEARBOOK_CACHE_KEY = "tcdn4_hero_yearbook_v1";
 
 interface HeroBannerSlide {
   id: string;
@@ -128,7 +130,9 @@ function HeroVideoThumb({
 export default function Hero() {
   const { user, openLogin, openProfile } = useAuth();
   const [isMarqueePaused, setIsMarqueePaused] = useState(false);
-  const [heroSlides, setHeroSlides] = useState<HeroBannerSlide[]>(DEFAULT_HERO_SLIDES);
+  // Khởi tạo rỗng để không bị nháy (flash) ảnh cũ trước khi tải xong ảnh banner mới nhất từ Cloud
+  const [heroSlides, setHeroSlides] = useState<HeroBannerSlide[]>([]);
+  const [heroLoaded, setHeroLoaded] = useState(false);
   const [heroVideos, setHeroVideos] = useState<HeroReelVideo[]>([]);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [activeVideoIdx, setActiveVideoIdx] = useState<number | null>(null);
@@ -136,13 +140,35 @@ export default function Hero() {
   const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // Đọc cache gần nhất ngay lập tức (0ms) để lần mở lại hiển thị đúng ảnh banner sáng màu tức thì
+    try {
+      const raw = localStorage.getItem(HERO_YEARBOOK_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (Array.isArray(cached?.slides) && cached.slides.length > 0) {
+          setHeroSlides(cached.slides);
+          setHeroLoaded(true);
+        }
+        if (Array.isArray(cached?.videos) && cached.videos.length > 0) {
+          setHeroVideos(cached.videos);
+        }
+        if (typeof cached?.driveUrl === "string" && cached.driveUrl) {
+          setDriveUrl(cached.driveUrl);
+        }
+      }
+    } catch {}
+
     const loadHeroYearbook = async (bustCache = false) => {
       try {
         const res = await fetch(
           bustCache ? `/api/yearbook?t=${Date.now()}` : "/api/yearbook",
           bustCache ? { cache: "no-store" } : undefined
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          setHeroSlides((prev) => (prev.length > 0 ? prev : DEFAULT_HERO_SLIDES));
+          setHeroLoaded(true);
+          return;
+        }
         const data = await res.json();
         if (data?.success && data.yearbook) {
           const allSlides: HeroBannerSlide[] = Array.isArray(data.yearbook.heroSlides)
@@ -151,27 +177,30 @@ export default function Hero() {
               )
             : [];
 
-          // Banner bên trái (70%): chỉ hiển thị các slide ẢNH
+          // Banner bên trái (75%): chỉ hiển thị các slide ẢNH
           const photoSlides = allSlides.filter((s) => s.type !== "video");
+          let resolvedSlides: HeroBannerSlide[] = DEFAULT_HERO_SLIDES;
           if (photoSlides.length > 0) {
+            resolvedSlides = photoSlides;
             setHeroSlides(photoSlides);
             setActiveSlideIdx((prev) => (prev >= photoSlides.length ? 0 : prev));
           } else if (data.yearbook.heroBannerUrl) {
-            setHeroSlides([
+            resolvedSlides = [
               {
                 id: "hero-img-1",
                 type: "image",
                 url: data.yearbook.heroBannerUrl,
                 caption: DEFAULT_HERO_CAPTION,
               },
-            ]);
+            ];
+            setHeroSlides(resolvedSlides);
             setActiveSlideIdx(0);
           } else {
             setHeroSlides(DEFAULT_HERO_SLIDES);
             setActiveSlideIdx(0);
           }
 
-          // Cột Video bên phải (30%): ưu tiên danh sách heroVideos quản lý riêng trong Admin;
+          // Cột Video bên phải (25%): ưu tiên danh sách heroVideos quản lý riêng trong Admin;
           // nếu chưa thêm thì tự hiển thị tạm video kỷ yếu sẵn có + slot video cũ để không bị trống
           const configuredHeroVideos: HeroReelVideo[] = Array.isArray(data.yearbook.heroVideos)
             ? data.yearbook.heroVideos.filter(
@@ -179,7 +208,9 @@ export default function Hero() {
               )
             : [];
 
+          let resolvedVideos: HeroReelVideo[] = [];
           if (configuredHeroVideos.length > 0) {
+            resolvedVideos = configuredHeroVideos;
             setHeroVideos(configuredHeroVideos);
           } else {
             const fallbackVideos: HeroReelVideo[] = [];
@@ -207,12 +238,30 @@ export default function Hero() {
                 });
               }
             }
+            resolvedVideos = fallbackVideos;
             setHeroVideos(fallbackVideos);
           }
 
+          const nextDriveUrl = data.yearbook.driveUrl || REUNION_DRIVE_URL;
           if (data.yearbook.driveUrl) setDriveUrl(data.yearbook.driveUrl);
+          setHeroLoaded(true);
+
+          try {
+            localStorage.setItem(
+              HERO_YEARBOOK_CACHE_KEY,
+              JSON.stringify({
+                slides: resolvedSlides,
+                videos: resolvedVideos,
+                driveUrl: nextDriveUrl,
+                cachedAt: Date.now(),
+              })
+            );
+          } catch {}
         }
-      } catch {}
+      } catch {
+        setHeroSlides((prev) => (prev.length > 0 ? prev : DEFAULT_HERO_SLIDES));
+        setHeroLoaded(true);
+      }
     };
     void loadHeroYearbook(false);
     const onRefresh = () => void loadHeroYearbook(true);
@@ -461,34 +510,48 @@ export default function Hero() {
                     }
                   }}
                 >
-                  {heroSlides.map((slide, idx) => {
-                    const isActive = idx === safeSlideIdx;
-                    return (
-                      <div
-                        key={slide.id}
-                        aria-hidden={!isActive}
-                        className={`absolute inset-0 transition-opacity duration-700 ease-out ${
-                          isActive
-                            ? "opacity-100 z-10"
-                            : "opacity-0 z-0 pointer-events-none"
-                        }`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={slide.url}
-                          alt={
-                            slide.caption ||
-                            "Tập thể TCDN4 - Khóa 33 UEH trong ngày hội ngộ 15 năm"
-                          }
-                          width={1200}
-                          height={800}
-                          fetchPriority={idx === 0 ? "high" : "low"}
-                          decoding="async"
-                          className="h-full w-full object-cover object-center"
-                        />
+                  {!heroLoaded && heroSlides.length === 0 ? (
+                    <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#062840] via-[#0B3D60] to-[#082F4B] animate-pulse">
+                      <div className="flex flex-col items-center gap-2 text-blue-100/70">
+                        <Sparkles size={26} className="text-ueh-gold/80" />
+                        <span className="text-xs font-bold tracking-wide">Đang tải ảnh hội ngộ TCDN4...</span>
                       </div>
-                    );
-                  })}
+                    </div>
+                  ) : (
+                    heroSlides.map((slide, idx) => {
+                      const isActive = idx === safeSlideIdx;
+                      const isAdjacent =
+                        idx === safeSlideIdx ||
+                        idx === (safeSlideIdx + 1) % totalSlides ||
+                        idx === (safeSlideIdx - 1 + totalSlides) % totalSlides;
+                      return (
+                        <div
+                          key={slide.url}
+                          aria-hidden={!isActive}
+                          className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                            isActive
+                              ? "opacity-100 z-10"
+                              : "opacity-0 z-0 pointer-events-none"
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={slide.url}
+                            alt={
+                              slide.caption ||
+                              "Tập thể TCDN4 - Khóa 33 UEH trong ngày hội ngộ 15 năm"
+                            }
+                            width={1200}
+                            height={800}
+                            loading={isAdjacent ? "eager" : "lazy"}
+                            fetchPriority={idx === 0 ? "high" : "low"}
+                            decoding="async"
+                            className="h-full w-full object-cover object-center"
+                          />
+                        </div>
+                      );
+                    })
+                  )}
 
                   {/* Chỉ báo slide ảnh (góc trên trái) kèm số thứ tự 1/4 */}
                   {totalSlides > 1 && (
@@ -716,15 +779,19 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* LIGHTBOX XEM VIDEO (Google Drive / YouTube / MP4) */}
-      {activeModalVideo && activeModalSource && activeVideoIdx !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeModalVideo.title}
-          onClick={() => setActiveVideoIdx(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/88 p-3 sm:p-6 backdrop-blur-md"
-        >
+      {/* LIGHTBOX XEM VIDEO (Google Drive / YouTube / MP4) — Portal ra document.body để luôn full-screen */}
+      {typeof document !== "undefined" &&
+        activeModalVideo &&
+        activeModalSource &&
+        activeVideoIdx !== null &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeModalVideo.title}
+            onClick={() => setActiveVideoIdx(null)}
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/92 p-3 sm:p-6 backdrop-blur-md"
+          >
           <div
             onClick={(e) => e.stopPropagation()}
             className="relative flex w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#051C2C] text-white shadow-2xl"
@@ -827,8 +894,9 @@ export default function Hero() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 }
