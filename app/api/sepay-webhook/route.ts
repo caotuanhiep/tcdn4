@@ -5,6 +5,11 @@ import { loadBankConfigServer } from "@/lib/bank-server";
 import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
 import { requireAdmin } from "@/lib/supabase/requestAuth";
 import { getInternalApiSecret } from "@/lib/internal-secret";
+import {
+  loadCharityFundStore,
+  recordCharityDonation,
+  shouldRouteSepayToCharityFund,
+} from "@/lib/charity-fund-server";
 import fs from "fs";
 import path from "path";
 
@@ -360,6 +365,102 @@ export async function POST(request: Request) {
     const combinedRawContent = displayContent;
     const amountNum = Number(transferAmount) || 0;
     const txRef = String(referenceCode || sepayTxId || gateway || "SEPAY_AUTO");
+
+    // 2B. ƯU TIÊN KIỂM TRA QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN (dùng chung tài khoản TPBank)
+    try {
+      const charityStore = await loadCharityFundStore();
+      const charityCheck = shouldRouteSepayToCharityFund(
+        charityStore.config,
+        combinedRawContent,
+        amountNum
+      );
+
+      if (charityCheck.match) {
+        const recorded = await recordCharityDonation({
+          amount: amountNum,
+          source: "sepay",
+          rawContent: combinedRawContent,
+          referenceCode: txRef,
+          bankGateway: gateway || bankConfig.bankName || accountNumber || "TPBank",
+          note: `SePay tự động ghi nhận (${charityCheck.reason})`,
+        });
+
+        await appendSepayLog({
+          status: recorded.duplicate ? "charity_fund_duplicate" : "charity_fund_matched",
+          matchReason: charityCheck.reason,
+          saveOk: recorded.ok,
+          amount: amountNum,
+          gateway,
+          accountNumber,
+          content: combinedRawContent,
+          cleanContent,
+          transactionDate,
+          referenceCode: txRef,
+          matchedMember: `${charityStore.config.title} (Tổng: ${recorded.totalAmount.toLocaleString("vi-VN")}đ)`,
+        });
+
+        if (!recorded.duplicate) {
+          // Phát sóng Realtime để cả trang chủ, /dong-hanh-cung-son và Admin nhảy tổng quỹ tức thì
+          try {
+            const supabase = getSupabaseAdmin();
+            const ch = supabase.channel("tcdn4-realtime");
+            await ch.send({
+              type: "broadcast",
+              event: "data_updated",
+              payload: {
+                reason: "charity_fund",
+                totalAmount: recorded.totalAmount,
+                donationCount: recorded.donationCount,
+                time: Date.now(),
+              },
+            });
+          } catch {}
+
+          // Tự động bắn thông báo ẨN DANH qua Zalo Bot (tôn trọng chế độ Demo BLL / Nhóm Chung trong Admin)
+          try {
+            const origin = new URL(request.url).origin;
+            const siteUrl =
+              origin && !origin.includes("localhost")
+                ? origin
+                : process.env.NEXT_PUBLIC_SITE_URL || origin || "https://tcdn4.top";
+            const internalHeaders: Record<string, string> = { "Content-Type": "application/json" };
+            const internalSecret = getInternalApiSecret();
+            if (internalSecret) internalHeaders["x-internal-secret"] = internalSecret;
+
+            await fetch(`${siteUrl}/api/zalo-bot`, {
+              method: "POST",
+              headers: internalHeaders,
+              body: JSON.stringify({
+                type: "charity_donation",
+                amount: amountNum,
+                totalAmount: recorded.totalAmount,
+                donationCount: recorded.donationCount,
+                isDemo: false,
+                forceBllDemo: false,
+              }),
+            });
+          } catch (zErr) {
+            console.warn("Lỗi gửi tin Zalo Bot Quỹ Đồng Hành Cùng Sơn:", zErr);
+          }
+        }
+
+        return NextResponse.json({
+          success: true,
+          channel: "charity_fund",
+          matched: true,
+          duplicate: recorded.duplicate,
+          matchReason: charityCheck.reason,
+          saveOk: recorded.ok,
+          totalAmount: recorded.totalAmount,
+          donationCount: recorded.donationCount,
+          message: recorded.duplicate
+            ? "Giao dịch đã được ghi nhận vào Quỹ trước đó"
+            : `Đã ghi nhận +${amountNum.toLocaleString("vi-VN")}đ vào ${charityStore.config.title}`,
+        });
+      }
+    } catch (chErr) {
+      console.warn("Lỗi kiểm tra luồng Quỹ Đồng Hành Cùng Sơn:", chErr);
+    }
 
     const fallbackSender = extractFallbackSenderName(matchingText, bankConfig.syntaxPrefix);
     let matchedName = fallbackSender || "Thành viên TCDN4";

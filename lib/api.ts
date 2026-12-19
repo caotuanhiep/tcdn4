@@ -36,10 +36,13 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
  * và phát sóng Supabase Broadcast tới mọi trình duyệt/thiết bị đang mở website.
  */
 export function broadcastDataUpdate(
-  reason: "profile" | "registration" | "committee" | "guestbook" | "settings" = "profile"
+  reason: "profile" | "registration" | "committee" | "guestbook" | "settings" | "charity_fund" = "profile"
 ) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(DATA_UPDATED_EVENT, { detail: { reason, time: Date.now() } }));
+    if (reason === "charity_fund") {
+      window.dispatchEvent(new CustomEvent("tcdn4_charity_fund_updated", { detail: { reason, time: Date.now() } }));
+    }
     // Giữ tương thích với các listener cũ nếu có
     window.dispatchEvent(new Event("tcdn4_profile_updated"));
     window.dispatchEvent(new Event("tcdn4_registration_updated"));

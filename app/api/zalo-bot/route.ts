@@ -23,6 +23,8 @@ import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
 import { getRequestUser, isAdminUser, requireAdmin } from "@/lib/supabase/requestAuth";
 import { verifyInternalApiSecret } from "@/lib/internal-secret";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { buildCharityZaloMessage, computeCharityStats } from "@/lib/charity-fund";
+import { loadCharityFundStore } from "@/lib/charity-fund-server";
 import fs from "fs";
 import path from "path";
 
@@ -394,8 +396,27 @@ Quy tắc trả lời:
   if (!replyText) {
     const qLower = (cleanQuery || rawQuery).toLowerCase();
 
+    // Ưu tiên 0: Hỏi về Quỹ TC4 Đồng Hành Cùng Sơn (TC12)
+    if (/(đồng hành cùng sơn|quỹ.*sơn|ủng hộ.*sơn|trần trường sơn|ung thư trung thất|quỹ thiện nguyện|đóng góp.*sơn)/.test(qLower)) {
+      try {
+        const chStore = await loadCharityFundStore();
+        const chStats = computeCharityStats(chStore.config, chStore.donations);
+        replyText =
+          `💛 [${chStore.config.title.toUpperCase()}]\n` +
+          `━━━━━━━━━━━━━━━━━━━━\n` +
+          `🤝 Cùng chung tay hỗ trợ bạn ${chStore.config.recipientName} (${chStore.config.recipientClass}) vượt qua bạo bệnh.\n` +
+          `💰 Tổng quỹ hiện tại: ${chStats.totalAmount.toLocaleString("vi-VN")} VNĐ (${chStats.donationCount} lượt chung tay)\n` +
+          `⏳ Thời hạn đóng quỹ: ${chStore.config.deadlineDisplay}\n` +
+          `🏦 Ngân hàng: ${bankInfo.bankName}\n` +
+          `🔢 STK: ${bankInfo.accountNumber} (${bankInfo.accountName})\n` +
+          `📝 Cú pháp gợi ý: ${chStore.config.syntaxHint}\n` +
+          `🔒 Quỹ không công bố danh tính người gửi tiền.\n` +
+          `👉 Xem chi tiết & quét mã QR tại: https://tcdn4.top/dong-hanh-cung-son`;
+      } catch {}
+    }
+
     // Ưu tiên 1: Hỏi về số lượng người đăng ký / ai đã đóng tiền / danh sách tham gia
-    if (/(bao nhiêu\s*(người|bạn|slot|thành viên)|mấy\s*(người|bạn)|ai\s*(đã\s*)?(tham gia|đi|đăng ký|chốt|đóng tiền|chuyển khoản)|danh sách\s*(tham gia|đăng ký|đóng tiền|chuyển khoản)|đăng ký rồi|đã đóng tiền|đã chuyển khoản)/.test(qLower)) {
+    if (!replyText && /(bao nhiêu\s*(người|bạn|slot|thành viên)|mấy\s*(người|bạn)|ai\s*(đã\s*)?(tham gia|đi|đăng ký|chốt|đóng tiền|chuyển khoản)|danh sách\s*(tham gia|đăng ký|đóng tiền|chuyển khoản)|đăng ký rồi|đã đóng tiền|đã chuyển khoản)/.test(qLower)) {
       const confirmedPreview = dbSummary.confirmedNames.slice(0, 8).join("\n• ");
       const pendingPreview = dbSummary.pendingNames.slice(0, 8).join("\n• ");
       replyText =
@@ -659,6 +680,7 @@ export async function POST(request: NextRequest) {
         "holiday",
         "payment",
         "sepay_payment_confirmed",
+        "charity_donation",
       ]);
       const requiresAdmin =
         adminOnlyTypes.has(type) ||
@@ -833,7 +855,7 @@ export async function POST(request: NextRequest) {
           /^(alo|xin ch[aà]o|ch[aà]o bot|h[oỏ]i bot)/i.test(incomingText) ||
           /^\/(help|start|ping|info|stk|bank|list|event)/i.test(incomingText) ||
           /\?/.test(incomingText) ||
-          /(họp lớp|họp mặt|hội ngộ|15 năm|12\/12|đăng ký|tham gia|tiền quỹ|kinh phí|đóng tiền|chuyển khoản|cách thức|giá vé|mức phí|\bstk\b|số tài khoản|tài khoản|ngân hàng|vietqr|\bqr\b|size áo|áo polo|bảng size|ai tham gia|ai đi|ai đóng|đã đóng|bao nhiêu|mấy người|sinh nhật|tìm bạn|tìm anh|tìm chị|thông tin|danh bạ|danh sách|khu vực|hà nội|tp\.?hcm|sài gòn|nước ngoài|xuất ngoại|ban liên lạc|\bbll\b|địa điểm|ở đâu|mấy giờ|khi nào|lịch trình|độc thân|\bfa\b|còn ế|kết hôn|hôn nhân|người thân|dẫn theo|đi cùng|tc10|tc11|tc12)/i.test(
+          /(họp lớp|họp mặt|hội ngộ|15 năm|12\/12|đăng ký|tham gia|tiền quỹ|kinh phí|đóng tiền|chuyển khoản|cách thức|giá vé|mức phí|\bstk\b|số tài khoản|tài khoản|ngân hàng|vietqr|\bqr\b|size áo|áo polo|bảng size|ai tham gia|ai đi|ai đóng|đã đóng|bao nhiêu|mấy người|sinh nhật|tìm bạn|tìm anh|tìm chị|thông tin|danh bạ|danh sách|khu vực|hà nội|tp\.?hcm|sài gòn|nước ngoài|xuất ngoại|ban liên lạc|\bbll\b|địa điểm|ở đâu|mấy giờ|khi nào|lịch trình|độc thân|\bfa\b|còn ế|kết hôn|hôn nhân|người thân|dẫn theo|đi cùng|tc10|tc11|tc12|quỹ.*sơn|ủng hộ.*sơn|đồng hành cùng sơn|trường sơn)/i.test(
             incomingText
           );
 
@@ -1221,12 +1243,103 @@ export async function POST(request: NextRequest) {
       botMessage = message || "Thông báo từ Ban Liên Lạc TCDN4 K33 UEH";
     }
 
+    // LUỒNG 7: QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN (ẨN DANH NGƯỜI GỬI TUYỆT ĐỐI + HỖ TRỢ CHẾ ĐỘ DEMO NHÓM BLL)
+    let charityRoutingMode: "bll_demo" | "main_group" | null = null;
+    let charityMainGroupIds: string[] = ["grp-all"];
+    if (type === "charity_donation") {
+      const chStore = await loadCharityFundStore();
+      const chConfig = chStore.config;
+      const forceBllDemo = Boolean(payload.forceBllDemo || payload.isTest);
+      const isDemo = Boolean(payload.isDemo || forceBllDemo);
+
+      if (!forceBllDemo && chConfig.zaloNotifyMode === "off") {
+        return NextResponse.json({
+          ok: true,
+          success: true,
+          skipped: true,
+          message: "Thông báo Zalo Quỹ Đồng Hành Cùng Sơn đang ở trạng thái Tắt.",
+        });
+      }
+
+      charityRoutingMode =
+        forceBllDemo || chConfig.zaloNotifyMode === "bll_demo" ? "bll_demo" : "main_group";
+      charityMainGroupIds =
+        Array.isArray(chConfig.zaloMainGroupIds) && chConfig.zaloMainGroupIds.length > 0
+          ? chConfig.zaloMainGroupIds
+          : ["grp-all"];
+
+      const computedStats = computeCharityStats(chConfig, chStore.donations);
+      const amount = Number(payload.amount) || 0;
+      const totalAmount =
+        payload.totalAmount !== undefined ? Number(payload.totalAmount) : computedStats.totalAmount;
+      const donationCount =
+        payload.donationCount !== undefined
+          ? Number(payload.donationCount)
+          : computedStats.donationCount;
+
+      summaryTitle = isDemo
+        ? `[DEMO] ${chConfig.title}`
+        : `${chConfig.title} (Tổng: ${totalAmount.toLocaleString("vi-VN")} VNĐ)`;
+
+      botMessage = buildCharityZaloMessage({
+        config: chConfig,
+        amount,
+        totalAmount,
+        donationCount,
+        isDemo,
+      });
+    }
+
     // XÁC ĐỊNH DANH SÁCH NHÓM CẦN GỬI TIN
     const currentGroups: ZaloGroupConfigItem[] = Array.isArray(botConfig.groups) ? botConfig.groups : [];
     let targetChatIds: { chatId: string; groupName: string }[] = [];
 
+    // Nếu là Quỹ Đồng Hành Cùng Sơn -> định tuyến tuyệt đối an toàn (Demo chỉ về BLL, KHÔNG BAO GIỜ fallback ra nhóm chung!)
+    if (type === "charity_donation" && charityRoutingMode) {
+      if (charityRoutingMode === "bll_demo") {
+        for (const grp of currentGroups) {
+          if (!grp.chatId) continue;
+          const isBll =
+            grp.id === "grp-bll" ||
+            (grp.verifyCode && grp.verifyCode.toUpperCase().includes("BLL")) ||
+            /ban liên lạc|hậu cần/i.test(grp.name || "");
+          if (isBll) {
+            targetChatIds.push({ chatId: grp.chatId, groupName: grp.name });
+          }
+        }
+        if (targetChatIds.length === 0) {
+          return NextResponse.json(
+            {
+              success: false,
+              message:
+                "Chưa tìm thấy nhóm Ban Liên Lạc (grp-bll / #TCDN4-BLL) có Chat ID đã kết nối. Hệ thống đã chặn gửi sang nhóm chung để đảm bảo an toàn Demo.",
+              type,
+              botMessage,
+              targetChatIdsCount: 0,
+              sentSuccessCount: 0,
+            },
+            { status: 400 }
+          );
+        }
+      } else {
+        for (const grp of currentGroups) {
+          if (!grp.chatId) continue;
+          if (charityMainGroupIds.includes(grp.id)) {
+            targetChatIds.push({ chatId: grp.chatId, groupName: grp.name });
+          }
+        }
+        if (targetChatIds.length === 0) {
+          const defaultMain = currentGroups.find(
+            (g) => g.chatId && (g.id === "grp-all" || g.isDefault)
+          );
+          if (defaultMain?.chatId) {
+            targetChatIds.push({ chatId: defaultMain.chatId, groupName: defaultMain.name });
+          }
+        }
+      }
+    }
     // Nếu gửi thử nghiệm trực tiếp cho 1 chat_id hoặc 1 nhóm cụ thể
-    if (payload.targetChatId) {
+    else if (payload.targetChatId) {
       targetChatIds.push({ chatId: String(payload.targetChatId), groupName: payload.targetGroupName || "Nhóm chỉ định" });
     } else if (payload.targetGroupId) {
       const grp = currentGroups.find((g) => g.id === payload.targetGroupId);

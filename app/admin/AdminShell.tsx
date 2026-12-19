@@ -10,6 +10,7 @@ import {
   CalendarCheck,
   Clapperboard,
   CreditCard,
+  Heart,
   HeartHandshake,
   ImageIcon,
   Loader2,
@@ -25,8 +26,9 @@ import PaymentSettingsPanel from "./PaymentSettingsPanel";
 import CommitteePanel from "./CommitteePanel";
 import StagePanel from "./StagePanel";
 import YearbookPanel from "./YearbookPanel";
+import CharityFundPanel from "./CharityFundPanel";
 
-type Tab = "zalobot" | "users" | "yearbook" | "images" | "committee" | "reunion15y";
+type Tab = "charity" | "zalobot" | "users" | "yearbook" | "images" | "committee" | "reunion15y";
 type ReunionSubTab = "stage" | "registrations" | "payment";
 
 const TABS: Array<{
@@ -35,7 +37,16 @@ const TABS: Array<{
   shortLabel: string;
   icon: typeof Bot;
   badge?: string;
+  accent?: "rose";
 }> = [
+  {
+    id: "charity",
+    label: "Quỹ Đồng Hành Cùng Sơn",
+    shortLabel: "Quỹ Cùng Sơn",
+    icon: Heart,
+    badge: "Đang mở",
+    accent: "rose",
+  },
   { id: "zalobot", label: "Đấu nối Bot Zalo", shortLabel: "Bot Zalo", icon: Bot },
   { id: "users", label: "Danh bạ cựu sinh viên", shortLabel: "Danh bạ", icon: Users },
   { id: "yearbook", label: "Sổ Kỷ Yếu 15 Năm", shortLabel: "Kỷ yếu 15N", icon: BookOpen },
@@ -63,8 +74,8 @@ const REUNION_SUBTABS: Array<{
 export default function AdminShell() {
   const { user, loading, isAdmin } = useAuth();
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("zalobot");
-  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["zalobot"]));
+  const [tab, setTab] = useState<Tab>("charity");
+  const [visitedTabs, setVisitedTabs] = useState<Set<Tab>>(() => new Set<Tab>(["charity"]));
   const [reunionSubTab, setReunionSubTab] = useState<ReunionSubTab>("registrations");
   const [visitedReunionSubs, setVisitedReunionSubs] = useState<Set<ReunionSubTab>>(
     () => new Set<ReunionSubTab>(["registrations"])
@@ -127,7 +138,7 @@ export default function AdminShell() {
             aria-label="Menu quản trị"
             className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:flex md:flex-col md:gap-1.5"
           >
-            {TABS.map(({ id, label, shortLabel, icon: Icon, badge }) => {
+            {TABS.map(({ id, label, shortLabel, icon: Icon, badge, accent }) => {
               const active = tab === id;
               return (
                 <button
@@ -136,14 +147,29 @@ export default function AdminShell() {
                   onClick={() => handleSelectTab(id)}
                   className={`flex min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition-all md:w-full cursor-pointer ${
                     active
-                      ? "bg-ueh text-white shadow-xs"
-                      : badge
-                      ? "text-slate-500 hover:bg-slate-100/90 bg-slate-50/90 border border-dashed border-slate-200"
-                      : "text-slate-600 hover:bg-slate-50 bg-slate-50/80 md:bg-transparent border border-slate-100 md:border-transparent"
+                      ? accent === "rose"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-ueh text-white shadow-xs"
+                      : accent === "rose"
+                        ? "text-rose-700 hover:bg-rose-50 bg-rose-50/70 border border-rose-200/80"
+                        : badge
+                          ? "text-slate-500 hover:bg-slate-100/90 bg-slate-50/90 border border-dashed border-slate-200"
+                          : "text-slate-600 hover:bg-slate-50 bg-slate-50/80 md:bg-transparent border border-slate-100 md:border-transparent"
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <Icon size={15} className={`shrink-0 ${active ? "text-ueh-gold" : "text-slate-400"}`} />
+                    <Icon
+                      size={15}
+                      className={`shrink-0 ${
+                        active
+                          ? accent === "rose"
+                            ? "text-rose-100 fill-rose-100"
+                            : "text-ueh-gold"
+                          : accent === "rose"
+                            ? "text-rose-500 fill-rose-500"
+                            : "text-slate-400"
+                      }`}
+                    />
                     <span className="truncate md:hidden">{shortLabel}</span>
                     <span className="hidden md:inline truncate">{label}</span>
                   </span>
@@ -151,8 +177,12 @@ export default function AdminShell() {
                     <span
                       className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${
                         active
-                          ? "bg-white/20 text-ueh-gold"
-                          : "bg-slate-200/80 text-slate-600"
+                          ? accent === "rose"
+                            ? "bg-white/20 text-white"
+                            : "bg-white/20 text-ueh-gold"
+                          : accent === "rose"
+                            ? "bg-rose-600 text-white"
+                            : "bg-slate-200/80 text-slate-600"
                       }`}
                     >
                       {badge}
@@ -167,6 +197,11 @@ export default function AdminShell() {
 
       {/* Main Content */}
       <section className="min-w-0 flex-1">
+        {visitedTabs.has("charity") && (
+          <div className={tab === "charity" ? "block" : "hidden"}>
+            <CharityFundPanel />
+          </div>
+        )}
         {visitedTabs.has("zalobot") && (
           <div className={tab === "zalobot" ? "block" : "hidden"}>
             <ZaloBotSettings />

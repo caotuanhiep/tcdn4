@@ -3,6 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import Hero from "@/components/Hero";
+import CharityFundSection from "@/components/CharityFundSection";
 import AlumniDirectory from "@/components/AlumniDirectory";
 
 // Tách nhỏ JS bundle cho các khu vực bên dưới màn hình đầu tiên để trang mở lên tức thì
@@ -30,7 +31,10 @@ export default function HomePage() {
       {/* 1. Hero Section (Ưu tiên LCP tối đa) */}
       <Hero />
 
-      {/* 2. Danh bạ Cựu sinh viên (Đặt ngay dưới Hero để tra cứu toàn khóa 132 bạn) */}
+      {/* 1B. Quỹ TC4 Đồng Hành Cùng Sơn (TC12) - Hiển thị nổi bật ngay dưới Hero khi đang mở */}
+      <CharityFundSection />
+
+      {/* 2. Danh bạ Cựu sinh viên (Đặt ngay dưới để tra cứu toàn khóa 132 bạn) */}
       <AlumniDirectory
         selectedRegion={selectedRegion}
         onSelectRegion={setSelectedRegion}

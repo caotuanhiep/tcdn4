@@ -12,6 +12,7 @@ import {
 } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { authFetch, DATA_UPDATED_EVENT, REALTIME_CHANNEL_NAME } from "@/lib/api";
+import { CHARITY_FUND_UPDATED_EVENT } from "@/lib/charity-fund";
 import type { Profile } from "@/types/database";
 import type { AlumniStats, RegistrationItem } from "@/lib/alumni-server";
 import type { DirectoryMember } from "@/lib/alumni-directory";
@@ -120,8 +121,12 @@ export function AlumniDataProvider({ children }: { children: ReactNode }) {
     const supabase = getSupabase();
     const channel = supabase
       .channel(REALTIME_CHANNEL_NAME)
-      .on("broadcast", { event: "data_updated" }, () => {
-        scheduleRefresh();
+      .on("broadcast", { event: "data_updated" }, (msg) => {
+        if (msg?.payload?.reason === "charity_fund") {
+          window.dispatchEvent(new CustomEvent(CHARITY_FUND_UPDATED_EVENT, { detail: msg.payload }));
+        } else {
+          scheduleRefresh();
+        }
       })
       .on(
         "postgres_changes",

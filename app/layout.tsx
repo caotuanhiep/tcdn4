@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Patrick_Hand, Dancing_Script } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { AlumniDataProvider } from "@/components/AlumniDataProvider";
@@ -15,6 +15,20 @@ const inter = Inter({
   subsets: ["latin", "vietnamese"],
   display: "swap",
   weight: ["400", "500", "600", "700", "800", "900"],
+});
+
+const patrickHand = Patrick_Hand({
+  variable: "--font-patrick-hand",
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  weight: ["400"],
+});
+
+const dancingScript = Dancing_Script({
+  variable: "--font-dancing-script",
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  weight: ["600", "700"],
 });
 
 export const viewport: Viewport = {
@@ -104,7 +118,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" className={`${inter.variable} h-full antialiased`}>
+    <html
+      lang="vi"
+      className={`${inter.variable} ${patrickHand.variable} ${dancingScript.variable} h-full antialiased`}
+    >
       <head>
         <link
           rel="preconnect"

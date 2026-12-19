@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
   Calendar, 
+  Heart,
   ImageIcon, 
   LayoutDashboard, 
   LogOut, 
@@ -24,9 +25,11 @@ interface NavItem {
   label: string;
   icon: any;
   isSubtle?: boolean;
+  isCharity?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { href: "#dong-hanh-cung-son", label: "Cùng Sơn", icon: Heart, isCharity: true },
   { href: "#directory", label: "Danh bạ", icon: Users },
   { href: "#event", label: "Kỷ yếu 15N", icon: Calendar },
   { href: "#memories", label: "Kỷ niệm", icon: ImageIcon },
@@ -113,12 +116,15 @@ export default function Navbar() {
               <button
                 key={item.href}
                 onClick={() => scrollTo(item.href)}
-                className={`text-xs lg:text-sm font-bold transition-colors ${
-                  item.isSubtle
-                    ? "text-slate-400 hover:text-ueh"
-                    : "text-slate-700 hover:text-ueh"
+                className={`text-xs lg:text-sm font-bold transition-colors cursor-pointer ${
+                  item.isCharity
+                    ? "inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200/90 px-3 py-1 text-rose-700 hover:bg-rose-100"
+                    : item.isSubtle
+                      ? "text-slate-400 hover:text-ueh"
+                      : "text-slate-700 hover:text-ueh"
                 }`}
               >
+                {item.isCharity && <Heart size={13} className="fill-rose-500 text-rose-500" />}
                 {item.label}
               </button>
             ))}
@@ -256,10 +262,17 @@ export default function Navbar() {
                   <button
                     key={item.href}
                     onClick={() => scrollTo(item.href)}
-                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-bold text-slate-700 hover:bg-slate-50"
+                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-bold ${
+                      item.isCharity
+                        ? "bg-rose-50 text-rose-700 border border-rose-200/80"
+                        : "text-slate-700 hover:bg-slate-50"
+                    }`}
                   >
-                    <Icon size={17} className="text-ueh" />
-                    <span>{item.label}</span>
+                    <Icon
+                      size={17}
+                      className={item.isCharity ? "text-rose-500 fill-rose-500" : "text-ueh"}
+                    />
+                    <span>{item.isCharity ? "Quỹ TC4 Đồng Hành Cùng Sơn" : item.label}</span>
                   </button>
                 );
               })}
