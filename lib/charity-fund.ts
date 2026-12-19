@@ -131,7 +131,7 @@ export interface PublicCharityFundData {
 export const CHARITY_FUND_UPDATED_EVENT = "tcdn4_charity_fund_updated";
 export const CHARITY_FUND_CACHE_KEY = "tcdn4_charity_fund_public_v1";
 
-export const DEFAULT_CHARITY_ZALO_TEMPLATE = `💛 [QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN]
+export const DEFAULT_CHARITY_ZALO_TEMPLATE = `💛 [QUỸ ĐỒNG HÀNH TC4]
 Vừa có thêm 1 khoản đóng góp mới gửi tới bạn Trần Trường Sơn (TC12){so_tien_dong}.
 💰 Tổng quỹ hiện tại: {tong_quy} VNĐ ({so_luot} lượt chung tay)
 ⏳ Quỹ sẽ đóng lại vào ngày {ngay_dong}.
@@ -152,13 +152,13 @@ export const DEFAULT_CHARITY_PHOTOS: CharityPhotoItem[] = [
 export const DEFAULT_CHARITY_FUND_CONFIG: CharityFundConfig = {
   id: "son-tc12-2026",
   status: "active",
-  title: "Quỹ TC4 Đồng Hành Cùng Sơn",
+  title: "QUỸ ĐỒNG HÀNH TC4",
   badgeText: "Nghĩa tình TCDN4 • K33 UEH",
   recipientName: "Trần Trường Sơn",
   recipientClass: "TC12",
   bannerUrl: "",
   galleryPhotos: DEFAULT_CHARITY_PHOTOS,
-  heroHeadline: "QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN (TC12)",
+  heroHeadline: "QUỸ ĐỒNG HÀNH TC4",
   heroLead:
     "Từ thiện đâu xa khi người bạn cùng giảng đường năm ấy đang chiến đấu với căn bệnh ung thư trung thất. Mỗi sự sẻ chia hôm nay là thêm một điểm tựa để Sơn vững vàng đi tiếp.",
   showInHero: false,
@@ -268,7 +268,7 @@ export function buildCharityZaloMessage(params: {
     .replace(/\{tong_quy\}/g, totalFormatted)
     .replace(/\{so_luot\}/g, String(donationCount))
     .replace(/\{ngay_dong\}/g, deadline)
-    .replace(/\{ten_quy\}/g, config.title || "QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN");
+    .replace(/\{ten_quy\}/g, config.title || "QUỸ ĐỒNG HÀNH TC4");
 
   if (isDemo) {
     text = `🧪 [TIN NHẮN DEMO KIỂM THỬ — CHỈ GỬI BAN LIÊN LẠC]\n━━━━━━━━━━━━━━━━━━━━\n${text}`;

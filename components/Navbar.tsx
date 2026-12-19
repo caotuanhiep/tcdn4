@@ -272,7 +272,7 @@ export default function Navbar() {
                       size={17}
                       className={item.isCharity ? "text-rose-500 fill-rose-500" : "text-ueh"}
                     />
-                    <span>{item.isCharity ? "Quỹ TC4 Đồng Hành Cùng Sơn" : item.label}</span>
+                    <span>{item.isCharity ? "Quỹ Đồng Hành TC4" : item.label}</span>
                   </button>
                 );
               })}
