@@ -70,7 +70,7 @@ export default function CharityFundSection({
     try {
       const res = await fetch(
         bustCache ? `/api/charity-fund?t=${Date.now()}` : "/api/charity-fund",
-        bustCache ? { cache: "no-store" } : undefined
+        { cache: "no-store" }
       );
       if (!res.ok) return;
       const data = await res.json();

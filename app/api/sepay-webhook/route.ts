@@ -6,7 +6,7 @@ import { readPrivateJson, writePrivateJson } from "@/lib/private-storage";
 import { requireAdmin } from "@/lib/supabase/requestAuth";
 import { getInternalApiSecret } from "@/lib/internal-secret";
 import {
-  loadCharityFundStore,
+  loadCharityConfig,
   recordCharityDonation,
   shouldRouteSepayToCharityFund,
 } from "@/lib/charity-fund-server";
@@ -366,11 +366,11 @@ export async function POST(request: Request) {
     const amountNum = Number(transferAmount) || 0;
     const txRef = String(referenceCode || sepayTxId || gateway || "SEPAY_AUTO");
 
-    // 2B. ƯU TIÊN KIỂM TRA QUỸ TC4 ĐỒNG HÀNH CÙNG SƠN (dùng chung tài khoản TPBank)
+    // 2B. ƯU TIÊN KIỂM TRA QUỸ ĐỒNG HÀNH TC4 (dùng chung tài khoản TPBank)
     try {
-      const charityStore = await loadCharityFundStore();
+      const charityConfig = await loadCharityConfig();
       const charityCheck = shouldRouteSepayToCharityFund(
-        charityStore.config,
+        charityConfig,
         combinedRawContent,
         amountNum
       );
@@ -396,7 +396,7 @@ export async function POST(request: Request) {
           cleanContent,
           transactionDate,
           referenceCode: txRef,
-          matchedMember: `${charityStore.config.title} (Tổng: ${recorded.totalAmount.toLocaleString("vi-VN")}đ)`,
+          matchedMember: `${charityConfig.title} (Tổng: ${recorded.totalAmount.toLocaleString("vi-VN")}đ)`,
         });
 
         if (!recorded.duplicate) {
@@ -455,7 +455,7 @@ export async function POST(request: Request) {
           donationCount: recorded.donationCount,
           message: recorded.duplicate
             ? "Giao dịch đã được ghi nhận vào Quỹ trước đó"
-            : `Đã ghi nhận +${amountNum.toLocaleString("vi-VN")}đ vào ${charityStore.config.title}`,
+            : `Đã ghi nhận +${amountNum.toLocaleString("vi-VN")}đ vào ${charityConfig.title}`,
         });
       }
     } catch (chErr) {

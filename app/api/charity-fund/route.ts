@@ -11,15 +11,15 @@ import {
 } from "@/lib/charity-fund";
 import {
   buildPublicCharityFundPayload,
+  deleteCharityDonations,
+  loadCharityConfig,
   loadCharityFundStore,
   normalizeCharityConfig,
   recordCharityDonation,
-  saveCharityFundStore,
+  saveCharityConfig,
 } from "@/lib/charity-fund-server";
 
-const PUBLIC_SHORT_CACHE_HEADERS = {
-  "Cache-Control": "public, max-age=10, s-maxage=15, stale-while-revalidate=60",
-};
+const PUBLIC_LIVE_HEADERS = NO_CACHE_HEADERS;
 
 async function broadcastCharityUpdate(payload: Record<string, any> = {}) {
   try {
@@ -119,11 +119,10 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const bypass = req.nextUrl.searchParams.has("t");
     const data = await buildPublicCharityFundPayload();
     return NextResponse.json(
       { success: true, fund: data },
-      { headers: bypass ? NO_CACHE_HEADERS : PUBLIC_SHORT_CACHE_HEADERS }
+      { headers: PUBLIC_LIVE_HEADERS }
     );
   } catch (err: any) {
     return NextResponse.json(
@@ -145,10 +144,10 @@ export async function PUT(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const store = await loadCharityFundStore();
+    const currentConfig = await loadCharityConfig();
 
     const mergedRaw = {
-      ...store.config,
+      ...currentConfig,
       ...(body?.config && typeof body.config === "object" ? body.config : body),
     };
     if (mergedRaw.deadlineDate) {
@@ -158,10 +157,7 @@ export async function PUT(req: NextRequest) {
     mergedRaw.updatedBy = auth.user.email || auth.user.id;
 
     const nextConfig = normalizeCharityConfig(mergedRaw);
-    const saved = await saveCharityFundStore({
-      config: nextConfig,
-      donations: store.donations,
-    });
+    const saved = await saveCharityConfig(nextConfig);
 
     if (!saved.ok) {
       return NextResponse.json(
@@ -170,14 +166,15 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    const refreshedStore = await loadCharityFundStore();
     await broadcastCharityUpdate({ action: "config_updated" });
 
     return NextResponse.json(
       {
         success: true,
-        message: "Đã lưu cấu hình Quỹ TC4 Đồng Hành Cùng Sơn!",
+        message: "Đã lưu cấu hình QUỸ ĐỒNG HÀNH TC4!",
         config: nextConfig,
-        stats: computeCharityStats(nextConfig, store.donations),
+        stats: computeCharityStats(nextConfig, refreshedStore.donations),
       },
       { headers: NO_CACHE_HEADERS }
     );
@@ -382,33 +379,23 @@ export async function DELETE(req: NextRequest) {
   try {
     const clearDemos = req.nextUrl.searchParams.get("clearDemos") === "1";
     const id = req.nextUrl.searchParams.get("id") || "";
-    const store = await loadCharityFundStore();
 
-    let nextDonations = store.donations;
-    if (clearDemos) {
-      nextDonations = store.donations.filter((d) => !d.isDemo && d.source !== "demo");
-    } else if (id) {
-      nextDonations = store.donations.filter((d) => d.id !== id);
-    } else {
+    if (!clearDemos && !id) {
       return NextResponse.json(
         { success: false, error: "Thiếu ID giao dịch cần xóa" },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 
-    const saved = await saveCharityFundStore({
-      config: store.config,
-      donations: nextDonations,
-    });
-
-    if (!saved.ok) {
+    const result = await deleteCharityDonations({ id, clearDemos });
+    if (!result.ok) {
       return NextResponse.json(
-        { success: false, error: saved.error || "Không xóa được giao dịch" },
+        { success: false, error: result.error || "Không xóa được giao dịch" },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
 
-    const stats = computeCharityStats(store.config, nextDonations);
+    const stats = computeCharityStats(result.store.config, result.store.donations);
     await broadcastCharityUpdate({
       action: "donation_deleted",
       totalAmount: stats.totalAmount,
@@ -419,7 +406,7 @@ export async function DELETE(req: NextRequest) {
       {
         success: true,
         message: clearDemos ? "Đã dọn sạch toàn bộ giao dịch Demo!" : "Đã xóa giao dịch khỏi sổ quỹ!",
-        donations: nextDonations,
+        donations: result.store.donations,
         stats,
       },
       { headers: NO_CACHE_HEADERS }

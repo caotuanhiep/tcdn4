@@ -47,14 +47,33 @@ export async function readPrivateJson<T = any>(
 ): Promise<T | null> {
   const supabase = client || getSupabaseAdmin();
 
-  // 1. Đọc từ Private Bucket
+  // 1. Đọc từ Private Bucket bằng Signed URL + cache-buster (tránh tuyệt đối stale cache CDN/Edge của .download())
   try {
-    const { data, error } = await supabase.storage
+    const { data: signed, error: signErr } = await supabase.storage
       .from(PRIVATE_STORAGE_BUCKET)
-      .download(storagePath);
-    if (!error && data) {
-      const text = await data.text();
-      if (text) return JSON.parse(text) as T;
+      .createSignedUrl(storagePath, 60);
+    if (!signErr && signed?.signedUrl) {
+      const sep = signed.signedUrl.includes("?") ? "&" : "?";
+      const bustUrl = `${signed.signedUrl}${sep}_cb=${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const res = await fetch(bustUrl, {
+        cache: "no-store",
+        headers: {
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
+        },
+      });
+      if (res.ok) {
+        const text = await res.text();
+        if (text) return JSON.parse(text) as T;
+      }
+    } else if (signErr && !/not found|object not found/i.test(signErr.message || "")) {
+      const { data, error } = await supabase.storage
+        .from(PRIVATE_STORAGE_BUCKET)
+        .download(storagePath);
+      if (!error && data) {
+        const text = await data.text();
+        if (text) return JSON.parse(text) as T;
+      }
     }
   } catch {}
 
